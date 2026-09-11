@@ -75,7 +75,7 @@ export default async (env) => {
       // was wiped by hand. Excluding is the reliable, cache-proof resolution.
       // Pre-bundle known heavy/flaky deps at startup so the first preview load
       // never races Vite's lazy optimize (a 504 there throws the import → blank).
-      include: [...(base.optimizeDeps?.include ?? []), ...[]],
+      include: [...(base.optimizeDeps?.include ?? []), ...["recharts","react-is"]],
       exclude: [...(base.optimizeDeps?.exclude ?? []), "@doable/sdk", "@doable/data"],
     },
   };
