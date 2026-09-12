@@ -341,3 +341,67 @@ export async function saveLectureTranscript(lectureId: string, transcript: strin
   );
   return r.ok ? r.rows[0] : null;
 }
+
+// Memory functions
+export async function getMemory(userId: string) {
+  const r = await db.query(
+    "SELECT * FROM memory ORDER BY importance DESC, created_at DESC"
+  );
+  return r.ok ? r.rows : [];
+}
+
+export async function createMemory(content: string, memoryType: string, source?: string) {
+  const r = await db.query(
+    "INSERT INTO memory (content, memory_type, source) VALUES ($1, $2, $3) RETURNING *",
+    [content, memoryType, source || null]
+  );
+  return r.ok ? r.rows[0] : null;
+}
+
+export async function updateMemoryAccess(memoryId: string) {
+  const r = await db.query(
+    "UPDATE memory SET last_accessed_at = now() WHERE id = $1",
+    [memoryId]
+  );
+  return r.ok;
+}
+
+// Settings functions
+export async function getSettings(userId: string) {
+  const r = await db.query(
+    "SELECT setting_key, setting_value FROM app_settings WHERE user_id = $1",
+    [userId]
+  );
+  const settings: Record<string, string> = {};
+  if (r.ok) {
+    r.rows.forEach((row: any) => {
+      settings[row.setting_key] = row.setting_value;
+    });
+  }
+  return settings;
+}
+
+export async function updateSettings(userId: string, key: string, value: string) {
+  const r = await db.query(
+    "INSERT INTO app_settings (setting_key, setting_value) VALUES ($1, $2) ON CONFLICT (setting_key) DO UPDATE SET setting_value = $2, updated_at = now()",
+    [key, value]
+  );
+  return r.ok;
+}
+
+// Notes functions
+export async function getAllNotes(userId: string) {
+  const r = await db.query(
+    "SELECT * FROM lecture_notes ORDER BY updated_at DESC"
+  );
+  return r.ok ? r.rows : [];
+}
+
+// Subject delete
+export async function deleteSubject(subjectId: string) {
+  const r = await db.query(
+    "DELETE FROM subjects WHERE id = $1 RETURNING *",
+    [subjectId]
+  );
+  return r.ok ? r.rows[0] : null;
+}
