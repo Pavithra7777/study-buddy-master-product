@@ -1,6 +1,6 @@
 import { useState, useEffect, ReactNode } from "react";
 import { HashRouter, Routes, Route } from "react-router-dom";
-import { Sparkles, BookOpen, Mic, Code, Brain, BarChart3, Settings, ChevronRight, Check, X } from "lucide-react";
+import { Sparkles, BookOpen, Mic, Code, Brain, BarChart3, Settings, Check } from "lucide-react";
 import BuddyPage from "./pages/BuddyPage";
 import LecturePage from "./pages/LecturePage";
 import KnowledgePage from "./pages/KnowledgePage";
@@ -8,16 +8,7 @@ import CodeLabPage from "./pages/CodeLabPage";
 import NotesPage from "./pages/NotesPage";
 import ProgressPage from "./pages/ProgressPage";
 import SettingsPage from "./pages/SettingsPage";
-import { getProfile, createProfile, getSubjects, createSubject } from "./lib/db";
-
-const subjectColors = ["#6366f1", "#8b5cf6", "#ec4899", "#f97316", "#10b981", "#06b6d4", "#f59e0b", "#ef4444"];
-
-const defaultSubjects = [
-  { name: "Mathematics", color: "#6366f1" },
-  { name: "Physics", color: "#8b5cf6" },
-  { name: "Computer Science", color: "#06b6d4" },
-  { name: "Chemistry", color: "#10b981" },
-];
+import { getProfile, createProfile } from "./lib/db";
 
 interface SidebarItemProps {
   icon: React.ElementType;
@@ -44,17 +35,12 @@ function SidebarItem({ icon: Icon, label, isActive, onClick }: SidebarItemProps)
 function Onboarding({ onComplete }: { onComplete: () => void }) {
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
-  const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
 
   const handleFinish = async () => {
     setIsLoading(true);
     try {
-      await createProfile("user-" + Date.now(), "user@example.com", name);
-      for (const subjectName of selectedSubjects) {
-        const color = subjectColors[selectedSubjects.indexOf(subjectName) % subjectColors.length] || "#6366f1";
-        await createSubject("", subjectName, color);
-      }
+      await createProfile("user-" + Date.now(), "user@example.com", name || "Student");
       onComplete();
     } catch (error) {
       console.error("Failed to setup:", error);
@@ -72,21 +58,22 @@ function Onboarding({ onComplete }: { onComplete: () => void }) {
           </div>
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Study Buddy</h1>
-            <p className="text-sm text-gray-500">Your AI-powered study companion</p>
+            <p className="text-sm text-gray-500">Your friendly AI companion</p>
           </div>
         </div>
 
         {step === 0 && (
           <>
-            <h2 className="text-xl font-bold text-gray-900 mb-2">Welcome! 👋</h2>
+            <h2 className="text-xl font-bold text-gray-900 mb-2">Hey there! 👋</h2>
             <p className="text-gray-500 mb-6">
-              I'm your personal study assistant. I can help you learn anything — from complex concepts to test prep.
+              I'm your personal study companion. Ask me anything — academic topics, emotional support, 
+              life advice, or just someone to chat with. I'm here for you!
             </p>
             <button
               onClick={() => setStep(1)}
               className="w-full py-3 bg-purple-600 text-white font-medium rounded-xl hover:bg-purple-700 transition-colors"
             >
-              Get Started
+              Let's Go!
             </button>
           </>
         )}
@@ -94,68 +81,27 @@ function Onboarding({ onComplete }: { onComplete: () => void }) {
         {step === 1 && (
           <>
             <h2 className="text-xl font-bold text-gray-900 mb-2">What should I call you?</h2>
-            <p className="text-gray-500 mb-6">Let me personalize your experience.</p>
+            <p className="text-gray-500 mb-6">No pressure — you can skip this too!</p>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Enter your name..."
+              placeholder="Your name (optional)..."
               className="w-full px-4 py-3 border border-gray-200 rounded-xl mb-4 focus:outline-none focus:ring-2 focus:ring-purple-500"
               autoFocus
             />
             <button
-              onClick={() => name.trim() && setStep(2)}
-              disabled={!name.trim()}
-              className="w-full py-3 bg-purple-600 text-white font-medium rounded-xl hover:bg-purple-700 transition-colors disabled:opacity-50"
-            >
-              Continue
-            </button>
-          </>
-        )}
-
-        {step === 2 && (
-          <>
-            <h2 className="text-xl font-bold text-gray-900 mb-2">What are you studying?</h2>
-            <p className="text-gray-500 mb-4">Select your subjects to get started.</p>
-            <div className="space-y-2 mb-6">
-              {defaultSubjects.map((subject) => (
-                <button
-                  key={subject.name}
-                  onClick={() => {
-                    setSelectedSubjects((prev) =>
-                      prev.includes(subject.name)
-                        ? prev.filter((s) => s !== subject.name)
-                        : [...prev, subject.name]
-                    );
-                  }}
-                  className={`w-full p-3 rounded-xl border-2 flex items-center justify-between transition-colors ${
-                    selectedSubjects.includes(subject.name)
-                      ? "border-purple-500 bg-purple-50"
-                      : "border-gray-200 hover:border-gray-300"
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-4 h-4 rounded-full" style={{ backgroundColor: subject.color }} />
-                    <span className="font-medium text-gray-900">{subject.name}</span>
-                  </div>
-                  {selectedSubjects.includes(subject.name) && (
-                    <Check className="w-5 h-5 text-purple-600" />
-                  )}
-                </button>
-              ))}
-            </div>
-            <button
               onClick={handleFinish}
-              disabled={selectedSubjects.length === 0 || isLoading}
+              disabled={isLoading}
               className="w-full py-3 bg-purple-600 text-white font-medium rounded-xl hover:bg-purple-700 transition-colors disabled:opacity-50"
             >
-              {isLoading ? "Setting up..." : "Start Learning"}
+              {isLoading ? "Setting up..." : "Start Chatting"}
             </button>
           </>
         )}
 
         <div className="flex justify-center gap-2 mt-6">
-          {[0, 1, 2].map((i) => (
+          {[0, 1].map((i) => (
             <div
               key={i}
               className={`w-2 h-2 rounded-full transition-colors ${step === i ? "bg-purple-600" : "bg-gray-300"}`}
@@ -222,7 +168,7 @@ function MainApp({ currentPage, onNavigate }: { currentPage: string; onNavigate:
         <div className="p-4 border-t">
           <div className="p-3 bg-purple-50 rounded-xl">
             <p className="text-sm font-medium text-purple-900">Pro Tip</p>
-            <p className="text-xs text-purple-700 mt-1">Ask Buddy to explain any concept!</p>
+            <p className="text-xs text-purple-700 mt-1">Ask Buddy anything — no topic is off limits!</p>
           </div>
         </div>
       </aside>
