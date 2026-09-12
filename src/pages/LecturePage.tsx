@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { Mic, Square, FileAudio, Clock, CheckCircle, AlertCircle, Sparkles, Loader2, Play, Pause, Globe, Volume2 } from "lucide-react";
-import { getLectures, createLecture, updateLectureStatus, saveLectureTranscript, saveLectureKnowledge } from "../lib/db";
+import { getLectures, createLecture, updateLectureStatus, saveLectureTranscript, saveLectureKnowledge, updateLectureAudio } from "../lib/db";
 import { createDoableClient } from "@doable/sdk";
 const doable = createDoableClient();
 
@@ -28,8 +28,6 @@ const VOICE_LANGUAGES = [
   { code: "en-US", name: "English (US)", native: "English" },
 ];
 
-const DEFAULT_USER_ID = "default";
-
 export default function LecturePage() {
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
@@ -53,7 +51,7 @@ export default function LecturePage() {
 
   const loadData = async () => {
     try {
-      const lecturesData = await getLectures(DEFAULT_USER_ID);
+      const lecturesData = await getLectures();
       setLectures(lecturesData);
     } catch (error) {
       console.error("Failed to load data:", error);
@@ -98,14 +96,9 @@ export default function LecturePage() {
 
         setIsProcessing(true);
         try {
-          const lecture = await createLecture("", autoTitle);
+          const lecture = await createLecture(autoTitle);
           if (lecture) {
-            // Update with audio URL
-            const { db } = await import("@doable/data");
-            await db.query(
-              "UPDATE lectures SET audio_url = $1, duration_seconds = $2 WHERE id = $3",
-              [url, recordingTime, lecture.id]
-            );
+            await updateLectureAudio(lecture.id, url, recordingTime);
             await processLecture(lecture.id);
           }
           loadData();
