@@ -41,7 +41,8 @@ function Onboarding({ onComplete }: { onComplete: () => void }) {
   const handleFinish = async () => {
     setIsLoading(true);
     try {
-      await createProfile("user-" + Date.now(), "user@example.com", name || "Student");
+      // Use consistent ID so getProfile("default") finds this profile
+      await createProfile("default", "local@studybuddy.app", name || "Student");
       onComplete();
     } catch (error) {
       console.warn("Failed to setup:", error);

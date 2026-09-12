@@ -21,7 +21,7 @@ export async function createProfile(id: string, email: string, name: string) {
 }
 
 // Subject functions
-export async function getSubjects() {
+export async function getSubjects(userId: string = "default") {
   const r = await db.query(
     "SELECT * FROM subjects ORDER BY created_at DESC"
   );
