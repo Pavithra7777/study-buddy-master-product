@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
-import { TrendingUp, Clock, Target, Flame, Award, Calendar, Brain, Code, Mic } from "lucide-react";
+import { TrendingUp, Clock, Brain, Mic, Flame, Calendar, Award, Code, Target } from "lucide-react";
 import { db } from "@doable/data";
-import { getRevisionItems } from "../lib/db";
+import { getRevisionItems, getTotalStats } from "../lib/db";
 
 interface ProgressData {
   date: string;
@@ -31,15 +31,11 @@ export default function ProgressPage() {
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const [progressResult, lecturesResult, topicsResult, mistakesResult, codingResult] = await Promise.all([
+      const [progressResult, statsData, revisionResult] = await Promise.all([
         db.query("SELECT date, study_time_minutes, questions_attempted, lectures_watched FROM study_progress ORDER BY date DESC LIMIT 30"),
-        db.query("SELECT COUNT(*) as count FROM lectures"),
-        db.query("SELECT COUNT(*) as count FROM topics"),
-        db.query("SELECT COUNT(*) as count FROM mistakes"),
-        db.query("SELECT COUNT(*) as count FROM coding_sessions"),
+        getTotalStats(),
+        getRevisionItems(),
       ]);
-
-      const revisionResult = await getRevisionItems("");
 
       let calculatedStreak = 0;
       if (progressResult.ok && progressResult.rows.length > 0) {
@@ -60,12 +56,7 @@ export default function ProgressPage() {
       }
 
       setProgress(progressResult.ok ? progressResult.rows : []);
-      setStats({
-        totalLectures: lecturesResult.ok ? parseInt(String(lecturesResult.rows[0]?.count || 0)) : 0,
-        totalTopics: topicsResult.ok ? parseInt(String(topicsResult.rows[0]?.count || 0)) : 0,
-        totalMistakes: mistakesResult.ok ? parseInt(String(mistakesResult.rows[0]?.count || 0)) : 0,
-        totalCodingProblems: codingResult.ok ? parseInt(String(codingResult.rows[0]?.count || 0)) : 0,
-      });
+      setStats(statsData);
       setStreak(calculatedStreak);
       setRevisionItems(revisionResult);
     } catch (error) {

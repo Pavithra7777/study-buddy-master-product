@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { BookOpen, Search, Plus, Tag, Trash2, Sparkles, ChevronRight, Brain, Database } from "lucide-react";
+import { BookOpen, Search, Plus, Sparkles, ChevronRight, Brain, Database } from "lucide-react";
 import { getTopics, createTopic, getSubjects, getMemory } from "../lib/db";
 import { ai } from "@doable/ai";
 
@@ -40,7 +40,6 @@ export default function KnowledgePage() {
   const [selectedSubject, setSelectedSubject] = useState<string>("all");
   const [isAddingTopic, setIsAddingTopic] = useState(false);
   const [newTopicName, setNewTopicName] = useState("");
-  const [selectedSubjectForTopic, setSelectedSubjectForTopic] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
   const [memoryItems, setMemoryItems] = useState<MemoryItem[]>([]);
   const [showMemory, setShowMemory] = useState(false);
@@ -64,7 +63,7 @@ export default function KnowledgePage() {
 
   const loadMemory = async () => {
     try {
-      const data = await getMemory("");
+      const data = await getMemory();
       setMemoryItems(data);
       setShowMemory(true);
     } catch (error) {
@@ -73,11 +72,10 @@ export default function KnowledgePage() {
   };
 
   const handleAddTopic = async () => {
-    if (!newTopicName.trim() || !selectedSubjectForTopic) return;
+    if (!newTopicName.trim()) return;
     try {
-      await createTopic("", newTopicName.trim(), selectedSubjectForTopic);
+      await createTopic(newTopicName.trim());
       setNewTopicName("");
-      setSelectedSubjectForTopic("");
       setIsAddingTopic(false);
       loadData();
     } catch (error) {
@@ -113,7 +111,7 @@ export default function KnowledgePage() {
 
   const getSubjectName = (subjectId: string) => {
     const subject = subjects.find((s) => s.id === subjectId);
-    return subject?.name || "Unknown";
+    return subject?.name || "General";
   };
 
   return (
@@ -159,18 +157,20 @@ export default function KnowledgePage() {
               className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
             />
           </div>
-          <select
-            value={selectedSubject}
-            onChange={(e) => setSelectedSubject(e.target.value)}
-            className="px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500"
-          >
-            <option value="all">All Subjects</option>
-            {subjects.map((subject) => (
-              <option key={subject.id} value={subject.id}>
-                {subject.name}
-              </option>
-            ))}
-          </select>
+          {subjects.length > 0 && (
+            <select
+              value={selectedSubject}
+              onChange={(e) => setSelectedSubject(e.target.value)}
+              className="px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500"
+            >
+              <option value="all">All Subjects</option>
+              {subjects.map((subject) => (
+                <option key={subject.id} value={subject.id}>
+                  {subject.name}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
       </header>
 
@@ -186,22 +186,10 @@ export default function KnowledgePage() {
                 className="w-full px-3 py-2 border border-gray-200 rounded-lg mb-3 focus:outline-none focus:ring-2 focus:ring-purple-500"
                 autoFocus
               />
-              <select
-                value={selectedSubjectForTopic}
-                onChange={(e) => setSelectedSubjectForTopic(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-200 rounded-lg mb-3 focus:outline-none focus:ring-2 focus:ring-purple-500"
-              >
-                <option value="">Select subject...</option>
-                {subjects.map((subject) => (
-                  <option key={subject.id} value={subject.id}>
-                    {subject.name}
-                  </option>
-                ))}
-              </select>
               <div className="flex gap-2">
                 <button
                   onClick={handleAddTopic}
-                  disabled={!newTopicName.trim() || !selectedSubjectForTopic}
+                  disabled={!newTopicName.trim()}
                   className="flex-1 px-3 py-1.5 bg-purple-600 text-white text-sm font-medium rounded-lg hover:bg-purple-700 disabled:opacity-50"
                 >
                   Add
@@ -210,7 +198,6 @@ export default function KnowledgePage() {
                   onClick={() => {
                     setIsAddingTopic(false);
                     setNewTopicName("");
-                    setSelectedSubjectForTopic("");
                   }}
                   className="px-3 py-1.5 text-gray-600 text-sm font-medium hover:bg-gray-100 rounded-lg"
                 >

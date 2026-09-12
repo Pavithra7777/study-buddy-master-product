@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Search, Filter, BookOpen, FileText, Clock, Tag, ChevronRight, Sparkles, Download, Share2 } from "lucide-react";
+import { Search, FileText, Clock, Download, Share2, Sparkles } from "lucide-react";
 import { getAllNotes } from "../lib/db";
 
 interface Note {
@@ -30,38 +30,74 @@ export default function NotesPage() {
       setNotes(data);
     } catch (error) {
       console.error("Failed to load notes:", error);
-      setNotes(generateSampleNotes());
+      setNotes([]);
     }
     setIsLoading(false);
   };
 
-  const generateSampleNotes = (): Note[] => [
-    {
-      id: "1",
-      lecture_id: "lec1",
-      title: "Introduction to Calculus",
-      content: "## Key Concepts\n\nCalculus is the mathematical study of continuous change...\n\n### Derivatives\nThe derivative of a function f(x) represents the rate of change...\n\n### Integrals\nAn integral calculates the area under a curve...",
-      created_at: new Date(Date.now() - 86400000).toISOString(),
-      updated_at: new Date().toISOString(),
-    },
-    {
-      id: "2",
-      lecture_id: "lec2",
-      title: "Data Structures: Binary Trees",
-      content: "## Binary Trees\n\nA binary tree is a hierarchical data structure...\n\n### Properties\n- Each node has at most two children\n- Left and right subtrees are also binary trees\n\n### Traversal Methods\n1. In-order\n2. Pre-order\n3. Post-order",
-      created_at: new Date(Date.now() - 172800000).toISOString(),
-      updated_at: new Date(Date.now() - 86400000).toISOString(),
-    },
-  ];
-
   const filteredNotes = notes.filter((note) =>
     note.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    note.content.toLowerCase().includes(searchQuery.toLowerCase())
+    (note.content && note.content.toLowerCase().includes(searchQuery.toLowerCase()))
   );
 
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
     return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  };
+
+  const exportNote = (note: Note) => {
+    // Create markdown content
+    const markdown = `# ${note.title}\n\n${note.content || "No content"}\n\n---\n*Last updated: ${formatDate(note.updated_at)}*`;
+    
+    // Create blob and download
+    const blob = new Blob([markdown], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${note.title.replace(/[^a-z0-9]/gi, "_").toLowerCase()}.md`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const exportAllNotes = () => {
+    const allMarkdown = notes.map(note => 
+      `# ${note.title}\n\n${note.content || "No content"}\n\n---\n*Last updated: ${formatDate(note.updated_at)}*\n\n---\n`
+    ).join("\n");
+    
+    const blob = new Blob([allMarkdown], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `all_notes_${new Date().toISOString().split("T")[0]}.md`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const renderContent = (content: string) => {
+    if (!content) return <p className="text-gray-500">No content available</p>;
+    
+    return content.split("\n").map((line, i) => {
+      if (line.startsWith("## ")) {
+        return <h2 key={i} className="text-xl font-bold text-gray-900 mt-6 mb-3">{line.slice(3)}</h2>;
+      }
+      if (line.startsWith("### ")) {
+        return <h3 key={i} className="text-lg font-semibold text-gray-800 mt-4 mb-2">{line.slice(4)}</h3>;
+      }
+      if (line.startsWith("- ")) {
+        return <li key={i} className="ml-4 text-gray-700">{line.slice(2)}</li>;
+      }
+      if (line.match(/^\d+\./)) {
+        return <li key={i} className="ml-4 text-gray-700">{line.replace(/^\d+\.\s*/, "")}</li>;
+      }
+      if (line.trim() === "") {
+        return <br key={i} />;
+      }
+      return <p key={i} className="my-2 text-gray-700">{line}</p>;
+    });
   };
 
   return (
@@ -78,9 +114,13 @@ export default function NotesPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button className="px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-100 rounded-lg flex items-center gap-1.5">
+            <button 
+              onClick={exportAllNotes}
+              disabled={notes.length === 0}
+              className="px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-100 rounded-lg flex items-center gap-1.5 disabled:opacity-50"
+            >
               <Download className="w-4 h-4" />
-              Export
+              Export All
             </button>
             <button className="px-3 py-1.5 text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 rounded-lg flex items-center gap-1.5">
               <Sparkles className="w-4 h-4" />
@@ -121,7 +161,9 @@ export default function NotesPage() {
                   }`}
                 >
                   <h3 className="font-medium text-gray-900 text-sm line-clamp-1">{note.title}</h3>
-                  <p className="text-xs text-gray-500 mt-1 line-clamp-2">{note.content.slice(0, 80)}...</p>
+                  <p className="text-xs text-gray-500 mt-1 line-clamp-2">
+                    {note.content ? note.content.slice(0, 80) : "No content"}...
+                  </p>
                   <div className="flex items-center gap-2 mt-2 text-xs text-gray-400">
                     <Clock className="w-3 h-3" />
                     {formatDate(note.updated_at)}
@@ -143,6 +185,13 @@ export default function NotesPage() {
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
+                  <button 
+                    onClick={() => exportNote(selectedNote)}
+                    className="px-3 py-1.5 text-sm font-medium text-gray-600 hover:bg-gray-100 rounded-lg flex items-center gap-1.5"
+                  >
+                    <Download className="w-4 h-4" />
+                    Export
+                  </button>
                   <button className="p-2 text-gray-500 hover:bg-gray-100 rounded-lg">
                     <Share2 className="w-5 h-5" />
                   </button>
@@ -155,24 +204,7 @@ export default function NotesPage() {
 
               <div className="prose max-w-none">
                 <div className="whitespace-pre-wrap text-gray-700 leading-relaxed">
-                  {selectedNote.content.split("\n").map((line, i) => {
-                    if (line.startsWith("## ")) {
-                      return <h2 key={i} className="text-xl font-bold text-gray-900 mt-6 mb-3">{line.slice(3)}</h2>;
-                    }
-                    if (line.startsWith("### ")) {
-                      return <h3 key={i} className="text-lg font-semibold text-gray-800 mt-4 mb-2">{line.slice(4)}</h3>;
-                    }
-                    if (line.startsWith("- ")) {
-                      return <li key={i} className="ml-4">{line.slice(2)}</li>;
-                    }
-                    if (line.match(/^\d+\./)) {
-                      return <li key={i} className="ml-4">{line.replace(/^\d+\.\s*/, "")}</li>;
-                    }
-                    if (line.trim() === "") {
-                      return <br key={i} />;
-                    }
-                    return <p key={i} className="my-2">{line}</p>;
-                  })}
+                  {renderContent(selectedNote.content || "")}
                 </div>
               </div>
             </div>
