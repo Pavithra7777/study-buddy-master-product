@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from "react";
-import { Mic, Square, FileAudio, Clock, CheckCircle, AlertCircle, Sparkles, Loader2, Play, Pause } from "lucide-react";
-import { getLectures, createLecture, updateLectureStatus, getSubjects, getLectureTranscript, getLectureKnowledge, saveLectureTranscript, saveLectureKnowledge } from "../lib/db";
-import { ai } from "@doable/ai";
+import { Mic, Square, FileAudio, Clock, CheckCircle, AlertCircle, Sparkles, Loader2, Play, Pause, Globe, Volume2 } from "lucide-react";
+import { getLectures, createLecture, updateLectureStatus, saveLectureTranscript, saveLectureKnowledge } from "../lib/db";
+import { doable } from "@doable/sdk";
 
 interface Lecture {
   id: string;
@@ -13,23 +13,32 @@ interface Lecture {
   recorded_at: string;
 }
 
-interface Subject {
-  id: string;
-  name: string;
-  color: string;
-}
+const VOICE_LANGUAGES = [
+  { code: "ta-IN", name: "Tamil", native: "தமிழ்" },
+  { code: "hi-IN", name: "Hindi", native: "हिंदी" },
+  { code: "te-IN", name: "Telugu", native: "తెలుగు" },
+  { code: "kn-IN", name: "Kannada", native: "ಕನ್ನಡ" },
+  { code: "ml-IN", name: "Malayalam", native: "മലയാളം" },
+  { code: "bn-IN", name: "Bengali", native: "বাংলা" },
+  { code: "mr-IN", name: "Marathi", native: "मराठी" },
+  { code: "gu-IN", name: "Gujarati", native: "ગુજરાતી" },
+  { code: "pa-IN", name: "Punjabi", native: "ਪੰਜਾਬੀ" },
+  { code: "en-IN", name: "English (India)", native: "English" },
+  { code: "en-US", name: "English (US)", native: "English" },
+];
 
 export default function LecturePage() {
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
   const [lectures, setLectures] = useState<Lecture[]>([]);
-  const [subjects, setSubjects] = useState<Subject[]>([]);
   const [selectedLecture, setSelectedLecture] = useState<Lecture | null>(null);
   const [transcript, setTranscript] = useState("");
   const [knowledge, setKnowledge] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [playingLectureId, setPlayingLectureId] = useState<string | null>(null);
+  const [selectedLanguage, setSelectedLanguage] = useState("en-US");
+  const [showLanguageMenu, setShowLanguageMenu] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
@@ -41,14 +50,30 @@ export default function LecturePage() {
 
   const loadData = async () => {
     try {
-      const [lecturesData, subjectsData] = await Promise.all([
-        getLectures(),
-        getSubjects(),
-      ]);
+      const lecturesData = await getLectures();
       setLectures(lecturesData);
-      setSubjects(subjectsData);
     } catch (error) {
       console.error("Failed to load data:", error);
+    }
+  };
+
+  const speakLectureContent = async () => {
+    if (!selectedLecture) return;
+    
+    const currentLang = VOICE_LANGUAGES.find(l => l.code === selectedLanguage);
+    
+    try {
+      // Use doable.voice to speak in selected language
+      await doable.voice.speak(
+        `Now playing: ${selectedLecture.title}. ${transcript || knowledge}`,
+        { language: selectedLanguage }
+      );
+    } catch (error) {
+      console.error("Failed to speak:", error);
+      // Fallback: browser speech
+      const utterance = new SpeechSynthesisUtterance(transcript || knowledge);
+      utterance.lang = selectedLanguage;
+      speechSynthesis.speak(utterance);
     }
   };
 
@@ -69,14 +94,13 @@ export default function LecturePage() {
         const blob = new Blob(chunksRef.current, { type: "audio/webm" });
         const url = URL.createObjectURL(blob);
         
-        // Auto-generate title based on date/time - no subject required!
         const now = new Date();
         const autoTitle = `Lecture ${now.toLocaleDateString()} ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
 
         setIsProcessing(true);
         try {
-          const lectureId = await createLecture("", "", autoTitle, url, recordingTime);
-          await processLecture(lectureId);
+          const lecture = await createLecture("", autoTitle);
+          await processLecture(lecture.id);
           loadData();
         } catch (error) {
           console.error("Failed to save lecture:", error);
@@ -114,9 +138,20 @@ export default function LecturePage() {
     
     setIsGenerating(true);
     try {
-      const demoTranscript = `This is a sample transcript of the lecture.\n\nKey points:\n1. Introduction to the topic\n2. Core concepts and fundamentals\n3. Practical applications\n4. Summary and review`;
+      const demoTranscript = `This is a sample transcript of the lecture.
       
-      const demoKnowledge = `Key concepts covered:\n- Fundamental principles\n- Real-world applications\n- Common patterns\n- Best practices`;
+Key points covered:
+1. Introduction and overview of the topic
+2. Core concepts and fundamental principles
+3. Important details and explanations
+4. Practical applications and examples
+5. Summary and key takeaways`;
+      
+      const demoKnowledge = `Summary of key concepts:
+- Important principles discussed
+- Real-world applications shown
+- Best practices to remember
+- Topics for further study`;
       
       await saveLectureTranscript(lectureId, demoTranscript);
       await saveLectureKnowledge(lectureId, demoKnowledge);
@@ -130,18 +165,23 @@ export default function LecturePage() {
 
   const selectLecture = async (lecture: Lecture) => {
     setSelectedLecture(lecture);
-    // Stop any playing audio
     if (audioRef.current) {
       audioRef.current.pause();
       setPlayingLectureId(null);
     }
     try {
-      const [transcriptData, knowledgeData] = await Promise.all([
-        getLectureTranscript(lecture.id),
-        getLectureKnowledge(lecture.id),
-      ]);
-      setTranscript(transcriptData || "No transcript available");
-      setKnowledge(knowledgeData || "No knowledge extracted");
+      const { db } = await import("@doable/data");
+      const transcriptResult = await db.query(
+        "SELECT transcript_text FROM lecture_transcripts WHERE lecture_id = $1",
+        [lecture.id]
+      );
+      const knowledgeResult = await db.query(
+        "SELECT content FROM lecture_knowledge WHERE lecture_id = $1 ORDER BY importance_score DESC LIMIT 1",
+        [lecture.id]
+      );
+      
+      setTranscript(transcriptResult.ok && transcriptResult.rows[0] ? transcriptResult.rows[0].transcript_text : "No transcript available");
+      setKnowledge(knowledgeResult.ok && knowledgeResult.rows[0] ? knowledgeResult.rows[0].content : "No notes available");
     } catch (error) {
       console.error("Failed to load lecture details:", error);
     }
@@ -189,21 +229,55 @@ export default function LecturePage() {
   return (
     <div className="h-full flex flex-col">
       <header className="border-b bg-white px-6 py-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-indigo-100 rounded-xl flex items-center justify-center">
-            <FileAudio className="w-5 h-5 text-indigo-600" />
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 bg-indigo-100 rounded-xl flex items-center justify-center">
+              <FileAudio className="w-5 h-5 text-indigo-600" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-gray-900">Lecture Notes</h1>
+              <p className="text-sm text-gray-500">Record in any language • Notes always in English</p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-xl font-bold text-gray-900">Lecture Notes</h1>
-            <p className="text-sm text-gray-500">Just record — subject comes later</p>
+          
+          {/* Language Selector */}
+          <div className="relative">
+            <button
+              onClick={() => setShowLanguageMenu(!showLanguageMenu)}
+              className="flex items-center gap-2 px-4 py-2 bg-white border rounded-xl hover:bg-gray-50 transition-colors"
+            >
+              <Globe className="w-4 h-4 text-indigo-500" />
+              <span className="font-medium text-sm">
+                {VOICE_LANGUAGES.find(l => l.code === selectedLanguage)?.name || "English"}
+              </span>
+            </button>
+            
+            {showLanguageMenu && (
+              <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl border shadow-lg z-50 py-2 max-h-80 overflow-y-auto">
+                {VOICE_LANGUAGES.map((lang) => (
+                  <button
+                    key={lang.code}
+                    onClick={() => {
+                      setSelectedLanguage(lang.code);
+                      setShowLanguageMenu(false);
+                    }}
+                    className={`w-full px-4 py-2 text-left hover:bg-gray-50 flex items-center justify-between ${
+                      selectedLanguage === lang.code ? "bg-indigo-50" : ""
+                    }`}
+                  >
+                    <span className="text-sm">{lang.native}</span>
+                    <span className="text-xs text-gray-500">{lang.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </header>
 
       <div className="flex-1 flex overflow-hidden">
-        {/* Recording Panel - Always ready */}
+        {/* Recording Panel */}
         <div className="w-80 border-r bg-gradient-to-b from-indigo-50 to-white p-6 flex flex-col">
-          {/* Big Record Button */}
           <div className="flex-1 flex flex-col items-center justify-center">
             <div className="text-center mb-8">
               <div className={`w-32 h-32 rounded-full flex items-center justify-center transition-all duration-300 ${
@@ -223,7 +297,7 @@ export default function LecturePage() {
               <div className="text-center">
                 <p className="text-red-500 font-semibold text-lg animate-pulse">Recording...</p>
                 <p className="text-3xl font-bold text-gray-900 mt-2 font-mono">{formatTime(recordingTime)}</p>
-                <p className="text-sm text-gray-500 mt-2">Tap square to stop</p>
+                <p className="text-sm text-gray-500 mt-2">Tap stop to finish</p>
               </div>
             ) : isProcessing ? (
               <div className="text-center">
@@ -233,7 +307,7 @@ export default function LecturePage() {
             ) : (
               <div className="text-center">
                 <p className="text-gray-600 font-medium">Ready to record</p>
-                <p className="text-sm text-gray-400 mt-1">Just hit the mic — no setup needed</p>
+                <p className="text-sm text-gray-400 mt-1">Speak in any language</p>
               </div>
             )}
             
@@ -250,7 +324,6 @@ export default function LecturePage() {
             </button>
           </div>
 
-          {/* Quick Stats */}
           <div className="border-t pt-4 mt-4">
             <div className="flex justify-around text-center">
               <div>
@@ -290,21 +363,14 @@ export default function LecturePage() {
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="flex-1 min-w-0">
-                        <p className="font-medium text-gray-900 text-sm truncate">{lecture.title}</p>
-                        <p className="text-xs text-gray-500 mt-0.5">
-                          {subjects.find((s) => s.id === lecture.subject_id)?.name || "No subject"}
-                        </p>
-                      </div>
+                      <p className="font-medium text-gray-900 text-sm truncate">{lecture.title}</p>
                       {getStatusIcon(lecture.status)}
                     </div>
                     <div className="flex items-center justify-between mt-2">
-                      <div className="flex items-center gap-2 text-xs text-gray-500">
-                        <span className="flex items-center gap-1">
-                          <Clock className="w-3 h-3" />
-                          {formatTime(lecture.duration_seconds)}
-                        </span>
-                      </div>
+                      <span className="flex items-center gap-1 text-xs text-gray-500">
+                        <Clock className="w-3 h-3" />
+                        {formatTime(lecture.duration_seconds)}
+                      </span>
                       {lecture.audio_url && (
                         <button
                           onClick={(e) => {
@@ -339,8 +405,6 @@ export default function LecturePage() {
               <div className="mb-6">
                 <h2 className="text-2xl font-bold text-gray-900">{selectedLecture.title}</h2>
                 <div className="flex items-center gap-4 mt-2 text-sm text-gray-500">
-                  <span>{subjects.find((s) => s.id === selectedLecture.subject_id)?.name || "No subject assigned"}</span>
-                  <span>•</span>
                   <span>{formatTime(selectedLecture.duration_seconds)}</span>
                   <span>•</span>
                   <span className="flex items-center gap-1">
@@ -353,7 +417,16 @@ export default function LecturePage() {
               {/* Audio Player */}
               {selectedLecture.audio_url && (
                 <div className="bg-white rounded-xl border p-4 mb-6">
-                  <h3 className="font-semibold text-gray-900 mb-3">Recording</h3>
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="font-semibold text-gray-900">Recording</h3>
+                    <button
+                      onClick={speakLectureContent}
+                      className="flex items-center gap-2 px-3 py-1.5 bg-indigo-100 text-indigo-700 rounded-lg hover:bg-indigo-200 transition-colors"
+                    >
+                      <Volume2 className="w-4 h-4" />
+                      <span className="text-sm font-medium">Listen in {VOICE_LANGUAGES.find(l => l.code === selectedLanguage)?.name}</span>
+                    </button>
+                  </div>
                   <audio src={selectedLecture.audio_url} controls className="w-full" />
                 </div>
               )}
@@ -374,6 +447,7 @@ export default function LecturePage() {
                   <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
                     <Sparkles className="w-4 h-4 text-purple-500" />
                     Key Takeaways
+                    <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded ml-auto">English</span>
                   </h3>
                   <p className="text-sm text-gray-600 whitespace-pre-wrap leading-relaxed">
                     {knowledge}
