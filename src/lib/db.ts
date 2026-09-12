@@ -21,7 +21,7 @@ export interface Topic {
   id: string;
   name: string;
   subject_id: string;
-  understanding_level: "not_started" | "introduced" | "learning" | "understood" | "needs_revision" | "weak" | "mastered";
+  understanding_level: string;
   notes: string;
   created_at: string;
 }
@@ -31,7 +31,6 @@ export interface Message {
   conversation_id: string;
   role: "user" | "assistant";
   content: string;
-  diagram_url?: string;
   created_at: string;
 }
 
@@ -40,19 +39,15 @@ export interface Note {
   lecture_id: string;
   title: string;
   content: string;
-  subject_id?: string;
-  notion_page_id?: string;
-  notion_synced_at?: string;
   created_at: string;
-  updated_at: string;
 }
 
 export interface Mistake {
   id: string;
   description: string;
-  recurrence_pattern?: string;
+  wrong_approach?: string;
   occurrence_count: number;
-  last_seen: string;
+  last_occurred_at: string;
   created_at: string;
 }
 
@@ -61,9 +56,10 @@ export interface CodingSession {
   problem_title: string;
   problem_description: string;
   language: string;
-  approach: string;
+  user_approach?: string;
   solution_code?: string;
-  complexity_analysis?: string;
+  time_complexity?: string;
+  problem_url?: string;
   difficulty: "easy" | "medium" | "hard";
   created_at: string;
 }
@@ -71,231 +67,142 @@ export interface CodingSession {
 export interface RevisionItem {
   id: string;
   content: string;
-  item_type: "concept" | "formula" | "code" | "question" | "mistake";
+  item_type: string;
   difficulty_rating: number;
   times_reviewed: number;
-  created_at: string;
 }
 
-export interface StudyProgress {
-  date: string;
-  study_time_minutes: number;
-  questions_attempted: number;
-  lectures_watched: number;
-}
-
-export interface Memory {
+export interface Profile {
   id: string;
-  content: string;
-  source: string;
+  email: string;
+  full_name?: string;
+  avatar_url?: string;
   created_at: string;
 }
 
-// Profile
-export async function createProfile(userId: string, email: string, name: string): Promise<void> {
-  if (!userId) return;
-  await db.query(
-    "INSERT OR IGNORE INTO profiles (id, email, name) VALUES ($1, $2, $3)",
-    [userId, email, name]
-  );
-}
-
+// Profile functions
 export async function getProfile(userId: string) {
-  if (!userId) return null;
-  const r = await db.query<{ id: string; email: string; name: string }>(
-    "SELECT id, email, name FROM profiles WHERE id = $1",
+  const r = await db.query<Profile>(
+    "SELECT * FROM profiles WHERE id = $1 LIMIT 1",
     [userId]
   );
-  return r.ok && r.rows[0] ? r.rows[0] : null;
+  return r.ok ? r.rows[0] : null;
 }
 
-// Subjects
-export async function getSubjects(_userId?: string): Promise<Subject[]> {
+export async function createProfile(id: string, email: string, name: string) {
+  const r = await db.query(
+    "INSERT INTO profiles (id, email, full_name) VALUES ($1, $2, $3) RETURNING *",
+    [id, email, name]
+  );
+  return r.ok ? r.rows[0] : null;
+}
+
+// Subject functions
+export async function getSubjects(userId: string) {
   const r = await db.query<Subject>(
-    "SELECT id, name, color, created_at FROM subjects ORDER BY name"
+    "SELECT * FROM subjects ORDER BY created_at DESC"
   );
   return r.ok ? r.rows : [];
 }
 
-export async function createSubject(_userId: string, name: string, color: string): Promise<string> {
-  const r = await db.query<{ id: string }>(
-    "INSERT INTO subjects (name, color) VALUES ($1, $2) RETURNING id",
+export async function createSubject(name: string, color: string) {
+  const r = await db.query(
+    "INSERT INTO subjects (name, color) VALUES ($1, $2) RETURNING *",
     [name, color]
   );
-  return r.ok && r.rows[0] ? r.rows[0].id : "";
+  return r.ok ? r.rows[0] : null;
 }
 
-export async function updateSubject(id: string, name: string, color: string): Promise<void> {
-  await db.query("UPDATE subjects SET name = $1, color = $2 WHERE id = $3", [name, color, id]);
-}
-
-export async function deleteSubject(id: string): Promise<void> {
-  await db.query("DELETE FROM subjects WHERE id = $1", [id]);
-}
-
-// Lectures
-export async function getLectures(_userId?: string): Promise<Lecture[]> {
+// Lecture functions
+export async function getLectures(userId: string) {
   const r = await db.query<Lecture>(
-    "SELECT id, subject_id, title, audio_url, duration_seconds, status, recorded_at FROM lectures ORDER BY recorded_at DESC"
+    "SELECT * FROM lectures ORDER BY recorded_at DESC"
   );
   return r.ok ? r.rows : [];
 }
 
-export async function getLectureById(id: string): Promise<Lecture | null> {
-  const r = await db.query<Lecture>("SELECT * FROM lectures WHERE id = $1", [id]);
-  return r.ok && r.rows[0] ? r.rows[0] : null;
-}
-
-export async function createLecture(_userId: string, subjectId: string, title: string, audioUrl: string, durationSeconds: number): Promise<string> {
-  const r = await db.query<{ id: string }>(
-    "INSERT INTO lectures (subject_id, title, audio_url, duration_seconds) VALUES ($1, $2, $3, $4) RETURNING id",
-    [subjectId, title, audioUrl, durationSeconds]
-  );
-  return r.ok && r.rows[0] ? r.rows[0].id : "";
-}
-
-export async function updateLectureStatus(id: string, status: Lecture["status"]): Promise<void> {
-  await db.query("UPDATE lectures SET status = $1 WHERE id = $2", [status, id]);
-}
-
-export async function saveLectureTranscript(lectureId: string, transcript: string): Promise<void> {
-  await db.query("INSERT INTO lecture_transcripts (lecture_id, transcript) VALUES ($1, $2)", [lectureId, transcript]);
-}
-
-export async function getLectureTranscript(lectureId: string): Promise<string | null> {
-  const r = await db.query<{ transcript: string }>(
-    "SELECT transcript FROM lecture_transcripts WHERE lecture_id = $1 ORDER BY created_at DESC LIMIT 1",
-    [lectureId]
-  );
-  return r.ok && r.rows[0] ? r.rows[0].transcript : null;
-}
-
-export async function saveLectureKnowledge(lectureId: string, knowledge: string): Promise<void> {
-  await db.query("INSERT INTO lecture_knowledge (lecture_id, content) VALUES ($1, $2)", [lectureId, knowledge]);
-}
-
-export async function getLectureKnowledge(lectureId: string): Promise<string | null> {
-  const r = await db.query<{ content: string }>(
-    "SELECT content FROM lecture_knowledge WHERE lecture_id = $1 ORDER BY created_at DESC LIMIT 1",
-    [lectureId]
-  );
-  return r.ok && r.rows[0] ? r.rows[0].content : null;
-}
-
-export async function getLatestLecture(_userId?: string): Promise<Lecture | null> {
-  const r = await db.query<Lecture>(
-    "SELECT * FROM lectures ORDER BY recorded_at DESC LIMIT 1"
-  );
-  return r.ok && r.rows[0] ? r.rows[0] : null;
-}
-
-// Topics
-export async function getTopics(_userId?: string): Promise<Topic[]> {
-  const r = await db.query<Topic>(
-    "SELECT id, name, subject_id, understanding_level, notes, created_at FROM topics ORDER BY name"
-  );
-  return r.ok ? r.rows : [];
-}
-
-export async function createTopic(_userId: string, name: string, subjectId: string): Promise<string> {
-  const r = await db.query<{ id: string }>(
-    "INSERT INTO topics (name, subject_id) VALUES ($1, $2) RETURNING id",
-    [name, subjectId]
-  );
-  return r.ok && r.rows[0] ? r.rows[0].id : "";
-}
-
-export async function updateTopicLevel(id: string, level: Topic["understanding_level"]): Promise<void> {
-  await db.query("UPDATE topics SET understanding_level = $1 WHERE id = $2", [level, id]);
-}
-
-export async function updateTopicUnderstanding(id: string, understandingLevel: Topic["understanding_level"]): Promise<void> {
-  await db.query("UPDATE topics SET understanding_level = $1 WHERE id = $2", [understandingLevel, id]);
-}
-
-// Conversations
-export async function getConversations(_userId?: string): Promise<Array<{ id: string; title: string; created_at: string; updated_at: string }>> {
+export async function createLecture(subjectId: string, title: string) {
   const r = await db.query(
-    "SELECT id, title, created_at, updated_at FROM conversations ORDER BY updated_at DESC LIMIT 50"
+    "INSERT INTO lectures (subject_id, title, status, recorded_at) VALUES ($1, $2, 'pending', now()) RETURNING *",
+    [subjectId, title]
   );
-  return r.ok ? r.rows as Array<{ id: string; title: string; created_at: string; updated_at: string }> : [];
+  return r.ok ? r.rows[0] : null;
 }
 
-export async function createConversation(_userId: string, title: string): Promise<string> {
-  const r = await db.query<{ id: string }>(
-    "INSERT INTO conversations (title) VALUES ($1) RETURNING id",
-    [title]
+export async function updateLectureStatus(lectureId: string, status: string, duration?: number) {
+  if (duration) {
+    const r = await db.query(
+      "UPDATE lectures SET status = $1, duration_seconds = $2, updated_at = now() WHERE id = $3 RETURNING *",
+      [status, duration, lectureId]
+    );
+    return r.ok ? r.rows[0] : null;
+  }
+  const r = await db.query(
+    "UPDATE lectures SET status = $1, updated_at = now() WHERE id = $2 RETURNING *",
+    [status, lectureId]
   );
-  return r.ok && r.rows[0] ? r.rows[0].id : "";
+  return r.ok ? r.rows[0] : null;
 }
 
-export async function getMessages(conversationId: string): Promise<Message[]> {
+// Topic functions
+export async function getTopics(userId: string) {
+  const r = await db.query<Topic>(
+    "SELECT * FROM topics ORDER BY created_at DESC"
+  );
+  return r.ok ? r.rows : [];
+}
+
+export async function createTopic(name: string, subjectId?: string) {
+  const r = await db.query(
+    "INSERT INTO topics (name, subject_id) VALUES ($1, $2) RETURNING *",
+    [name, subjectId || null]
+  );
+  return r.ok ? r.rows[0] : null;
+}
+
+// Conversation functions
+export async function getConversations(userId: string) {
+  const r = await db.query(
+    "SELECT * FROM conversations ORDER BY last_message_at DESC"
+  );
+  return r.ok ? r.rows : [];
+}
+
+export async function createConversation(title?: string) {
+  const r = await db.query(
+    "INSERT INTO conversations (title, last_message_at) VALUES ($1, now()) RETURNING *",
+    [title || "New Chat"]
+  );
+  return r.ok ? r.rows[0] : null;
+}
+
+export async function updateConversationTime(conversationId: string) {
+  const r = await db.query(
+    "UPDATE conversations SET last_message_at = now() WHERE id = $1",
+    [conversationId]
+  );
+  return r.ok;
+}
+
+// Message functions
+export async function getMessages(conversationId: string) {
   const r = await db.query<Message>(
-    "SELECT id, conversation_id, role, content, diagram_url, created_at FROM messages WHERE conversation_id = $1 ORDER BY created_at",
+    "SELECT * FROM messages WHERE conversation_id = $1 ORDER BY created_at ASC",
     [conversationId]
   );
   return r.ok ? r.rows : [];
 }
 
-export async function createMessage(conversationId: string, role: "user" | "assistant", content: string, diagramUrl?: string): Promise<string> {
-  const r = await db.query<{ id: string }>(
-    "INSERT INTO messages (conversation_id, role, content, diagram_url) VALUES ($1, $2, $3, $4) RETURNING id",
-    [conversationId, role, content, diagramUrl ?? null]
+export async function createMessage(conversationId: string, role: string, content: string) {
+  const r = await db.query(
+    "INSERT INTO messages (conversation_id, role, content) VALUES ($1, $2, $3) RETURNING *",
+    [conversationId, role, content]
   );
-  if (r.ok) {
-    await db.query("UPDATE conversations SET updated_at = now() WHERE id = $1", [conversationId]);
-  }
-  return r.ok && r.rows[0] ? r.rows[0].id : "";
+  return r.ok ? r.rows[0] : null;
 }
 
-export async function saveMessage(conversationId: string, role: "user" | "assistant", content: string, diagramUrl?: string): Promise<void> {
-  await createMessage(conversationId, role, content, diagramUrl);
-}
-
-// Notes
-export async function getLectureNotes(_userId: string, lectureId: string): Promise<Note | null> {
-  const r = await db.query<Note>(
-    "SELECT * FROM lecture_notes WHERE lecture_id = $1",
-    [lectureId]
-  );
-  return r.ok && r.rows[0] ? r.rows[0] : null;
-}
-
-export async function saveLectureNotes(lectureId: string, title: string, content: string): Promise<void> {
-  await db.query(
-    "INSERT INTO lecture_notes (lecture_id, title, content) VALUES ($1, $2, $3) ON CONFLICT(lecture_id) DO UPDATE SET title = $2, content = $3, updated_at = now()",
-    [lectureId, title, content]
-  );
-}
-
-export async function getAllNotes(_userId?: string): Promise<Note[]> {
-  const r = await db.query<Note>(
-    "SELECT * FROM lecture_notes ORDER BY created_at DESC"
-  );
-  return r.ok ? r.rows : [];
-}
-
-// Mistakes
-export async function getMistakes(_userId?: string): Promise<Mistake[]> {
-  const r = await db.query<Mistake>(
-    "SELECT id, description, recurrence_pattern, occurrence_count, last_seen, created_at FROM mistakes ORDER BY occurrence_count DESC"
-  );
-  return r.ok ? r.rows : [];
-}
-
-export async function createMistake(_userId: string, description: string, pattern?: string): Promise<void> {
-  await db.query(
-    "INSERT INTO mistakes (description, recurrence_pattern) VALUES ($1, $2)",
-    [description, pattern ?? null]
-  );
-}
-
-export async function incrementMistakeCount(id: string): Promise<void> {
-  await db.query("UPDATE mistakes SET occurrence_count = occurrence_count + 1, last_seen = now() WHERE id = $1", [id]);
-}
-
-// Coding Sessions
-export async function getCodingSessions(_userId?: string): Promise<CodingSession[]> {
+// Coding Session functions
+export async function getCodingSessions() {
   const r = await db.query<CodingSession>(
     "SELECT * FROM coding_sessions ORDER BY created_at DESC"
   );
@@ -303,106 +210,100 @@ export async function getCodingSessions(_userId?: string): Promise<CodingSession
 }
 
 export async function createCodingSession(
-  _userId: string,
-  problemTitle: string,
-  problemDescription: string,
+  url: string,
+  title: string,
+  description: string,
   language: string,
   approach: string,
-  difficulty: CodingSession["difficulty"]
-): Promise<string> {
-  const r = await db.query<{ id: string }>(
-    "INSERT INTO coding_sessions (problem_title, problem_description, language, approach, difficulty) VALUES ($1, $2, $3, $4, $5) RETURNING id",
-    [problemTitle, problemDescription, language, approach, difficulty]
+  difficulty: string
+) {
+  const r = await db.query(
+    "INSERT INTO coding_sessions (problem_url, problem_title, problem_description, language, user_approach, difficulty) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *",
+    [url, title, description, language, approach, difficulty]
   );
-  return r.ok && r.rows[0] ? r.rows[0].id : "";
+  return r.ok ? r.rows[0] : null;
 }
 
-export async function updateCodingSolution(id: string, solution: string, complexity: string): Promise<void> {
-  await db.query("UPDATE coding_sessions SET solution_code = $1, complexity_analysis = $2 WHERE id = $3", [solution, complexity, id]);
+export async function updateCodingSolution(sessionId: string, code: string, complexity: string) {
+  const r = await db.query(
+    "UPDATE coding_sessions SET solution_code = $1, time_complexity = $2, updated_at = now() WHERE id = $3 RETURNING *",
+    [code, complexity, sessionId]
+  );
+  return r.ok ? r.rows[0] : null;
 }
 
-// Revision Items
-export async function getRevisionItems(_userId?: string): Promise<RevisionItem[]> {
-  const r = await db.query<RevisionItem>(
-    "SELECT * FROM revision_items ORDER BY difficulty_rating DESC, created_at"
+// Mistake functions
+export async function getMistakes(userId: string) {
+  const r = await db.query<Mistake>(
+    "SELECT * FROM mistakes ORDER BY last_occurred_at DESC"
   );
   return r.ok ? r.rows : [];
 }
 
-export async function createRevisionItem(_userId: string, itemType: RevisionItem["item_type"], content: string, difficultyRating = 3): Promise<void> {
-  await db.query(
-    "INSERT INTO revision_items (content, item_type, difficulty_rating) VALUES ($1, $2, $3)",
-    [content, itemType, difficultyRating]
+export async function createMistake(description: string, wrong: string, correct: string) {
+  const r = await db.query(
+    "INSERT INTO mistakes (description, wrong_approach, correct_approach, last_occurred_at) VALUES ($1, $2, $3, now()) RETURNING *",
+    [description, wrong, correct]
   );
+  return r.ok ? r.rows[0] : null;
 }
 
-export async function markRevisionReviewed(id: string): Promise<void> {
-  await db.query("UPDATE revision_items SET times_reviewed = times_reviewed + 1 WHERE id = $1", [id]);
+// Revision functions
+export async function getRevisionItems(userId: string) {
+  const r = await db.query<RevisionItem>(
+    "SELECT * FROM revision_items ORDER BY difficulty_rating DESC, created_at DESC"
+  );
+  return r.ok ? r.rows : [];
 }
 
-// Study Progress
-export async function getStudyProgress(_userId?: string, days: number = 30): Promise<StudyProgress[]> {
-  const r = await db.query<StudyProgress>(
-    "SELECT date, study_time_minutes, questions_attempted, lectures_watched FROM study_progress ORDER BY date DESC LIMIT $1",
+export async function createRevisionItem(content: string, type: string, difficulty: number) {
+  const r = await db.query(
+    "INSERT INTO revision_items (content, item_type, difficulty_rating) VALUES ($1, $2, $3) RETURNING *",
+    [content, type, difficulty]
+  );
+  return r.ok ? r.rows[0] : null;
+}
+
+// Study Progress functions
+export async function getStudyProgress(userId: string, days: number) {
+  const r = await db.query(
+    "SELECT * FROM study_progress ORDER BY date DESC LIMIT $1",
     [days]
   );
   return r.ok ? r.rows : [];
 }
 
-export async function updateStudyProgress(_userId: string, date: string, studyMinutes: number, lectures: number): Promise<void> {
-  await db.query(
-    "INSERT INTO study_progress (date, study_time_minutes, lectures_watched) VALUES ($1, $2, $3)",
-    [date, studyMinutes, lectures]
+export async function recordStudyActivity(studyMinutes: number, questions: number, lectures: number) {
+  const today = new Date().toISOString().split("T")[0];
+  
+  // Try to update existing row for today
+  const updateResult = await db.query(
+    "UPDATE study_progress SET study_time_minutes = study_time_minutes + $1, questions_attempted = questions_attempted + $2, lectures_watched = lectures_watched + $3, updated_at = now() WHERE date = $4 RETURNING *",
+    [studyMinutes, questions, lectures, today]
   );
-}
-
-// Stats
-export async function getTotalStats(_userId?: string): Promise<{ totalLectures: number; totalTopics: number; totalMistakes: number; totalCodingProblems: number }> {
-  const [lectures, topics, mistakes, coding] = await Promise.all([
-    db.query<{ count: number }>("SELECT COUNT(*) as count FROM lectures"),
-    db.query<{ count: number }>("SELECT COUNT(*) as count FROM topics"),
-    db.query<{ count: number }>("SELECT COUNT(*) as count FROM mistakes"),
-    db.query<{ count: number }>("SELECT COUNT(*) as count FROM coding_sessions"),
-  ]);
-
-  return {
-    totalLectures: lectures.ok && lectures.rows[0] ? Number(lectures.rows[0].count) : 0,
-    totalTopics: topics.ok && topics.rows[0] ? Number(topics.rows[0].count) : 0,
-    totalMistakes: mistakes.ok && mistakes.rows[0] ? Number(mistakes.rows[0].count) : 0,
-    totalCodingProblems: coding.ok && coding.rows[0] ? Number(coding.rows[0].count) : 0,
-  };
-}
-
-// Memory
-export async function getMemory(_userId?: string, _query?: string): Promise<Memory[]> {
-  const r = await db.query<Memory>(
-    "SELECT id, content, 'topic' as source, created_at FROM topics ORDER BY created_at DESC LIMIT 50"
-  );
-  return r.ok ? r.rows : [];
-}
-
-export async function searchMemory(_userId: string, query: string): Promise<Array<{ content: string; source: string; score: number }>> {
-  const r = await db.query(
-    "SELECT content, 'topic' as source FROM topics WHERE name LIKE $1 OR notes LIKE $1 UNION SELECT content, 'knowledge' as source FROM lecture_knowledge WHERE content LIKE $1",
-    [`%${query}%`]
-  );
-  return r.ok ? r.rows.map((row: Record<string, unknown>) => ({ content: String(row.content || ""), source: String(row.source || ""), score: 0.5 })) : [];
-}
-
-// Settings
-export async function getSettings(_userId?: string): Promise<Record<string, string>> {
-  const r = await db.query<{ key: string; value: string }>(
-    "SELECT key, value FROM app_settings"
-  );
-  if (!r.ok) return {};
-  return r.rows.reduce((acc, row) => ({ ...acc, [row.key]: row.value }), {});
-}
-
-export async function updateSettings(_userId: string, settings: Record<string, unknown>): Promise<void> {
-  for (const [key, value] of Object.entries(settings)) {
+  
+  // If no row exists, create one
+  if (!updateResult.ok || updateResult.rows.length === 0) {
     await db.query(
-      "INSERT INTO app_settings (key, value) VALUES ($1, $2) ON CONFLICT(key) DO UPDATE SET value = $2",
-      [key, String(value)]
+      "INSERT INTO study_progress (date, study_time_minutes, questions_attempted, lectures_watched) VALUES ($1, $2, $3, $4)",
+      [today, studyMinutes, questions, lectures]
     );
   }
+}
+
+// Stats functions
+export async function getTotalStats(userId: string) {
+  const [lectures, topics, mistakes, coding] = await Promise.all([
+    db.query("SELECT COUNT(*) as count FROM lectures"),
+    db.query("SELECT COUNT(*) as count FROM topics"),
+    db.query("SELECT COUNT(*) as count FROM mistakes"),
+    db.query("SELECT COUNT(*) as count FROM coding_sessions"),
+  ]);
+  
+  return {
+    totalLectures: parseInt(String(lectures.rows[0]?.count || 0)),
+    totalTopics: parseInt(String(topics.rows[0]?.count || 0)),
+    totalMistakes: parseInt(String(mistakes.rows[0]?.count || 0)),
+    totalCodingProblems: parseInt(String(coding.rows[0]?.count || 0)),
+  };
 }

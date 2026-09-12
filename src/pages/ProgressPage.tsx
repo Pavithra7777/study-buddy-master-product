@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
-import { TrendingUp, Clock, BookOpen, Target, Flame, Award, Calendar, ChevronRight } from "lucide-react";
-import { getStudyProgress, getTotalStats, getRevisionItems } from "../lib/db";
+import { TrendingUp, Clock, Target, Flame, Award, Calendar, Brain, Code, Mic } from "lucide-react";
+import { db } from "@doable/data";
+import { getRevisionItems } from "../lib/db";
 
 interface ProgressData {
   date: string;
@@ -16,66 +17,83 @@ interface Stats {
   totalCodingProblems: number;
 }
 
-interface RevisionItem {
-  id: string;
-  content: string;
-  item_type: string;
-  difficulty_rating: number;
-  times_reviewed: number;
-}
-
 export default function ProgressPage() {
   const [progress, setProgress] = useState<ProgressData[]>([]);
   const [stats, setStats] = useState<Stats>({ totalLectures: 0, totalTopics: 0, totalMistakes: 0, totalCodingProblems: 0 });
-  const [revisionItems, setRevisionItems] = useState<RevisionItem[]>([]);
-  const [streak, setStreak] = useState(7);
+  const [revisionItems, setRevisionItems] = useState<any[]>([]);
+  const [streak, setStreak] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     loadData();
   }, []);
 
   const loadData = async () => {
+    setIsLoading(true);
     try {
-      const [progressData, statsData, revisionData] = await Promise.all([
-        getStudyProgress("", 30),
-        getTotalStats(""),
-        getRevisionItems(""),
+      const [progressResult, lecturesResult, topicsResult, mistakesResult, codingResult] = await Promise.all([
+        db.query("SELECT date, study_time_minutes, questions_attempted, lectures_watched FROM study_progress ORDER BY date DESC LIMIT 30"),
+        db.query("SELECT COUNT(*) as count FROM lectures"),
+        db.query("SELECT COUNT(*) as count FROM topics"),
+        db.query("SELECT COUNT(*) as count FROM mistakes"),
+        db.query("SELECT COUNT(*) as count FROM coding_sessions"),
       ]);
-      setProgress(progressData);
-      setStats(statsData);
-      setRevisionItems(revisionData);
+
+      const revisionResult = await getRevisionItems("");
+
+      let calculatedStreak = 0;
+      if (progressResult.ok && progressResult.rows.length > 0) {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        
+        for (let i = 0; i < 365; i++) {
+          const checkDate = new Date(today);
+          checkDate.setDate(checkDate.getDate() - i);
+          const dateStr = checkDate.toISOString().split("T")[0];
+          const dayData = progressResult.rows.find((r: any) => r.date === dateStr);
+          if (dayData && ((dayData as any).study_time_minutes > 0 || (dayData as any).questions_attempted > 0)) {
+            calculatedStreak++;
+          } else if (i > 0) {
+            break;
+          }
+        }
+      }
+
+      setProgress(progressResult.ok ? progressResult.rows : []);
+      setStats({
+        totalLectures: lecturesResult.ok ? parseInt(String(lecturesResult.rows[0]?.count || 0)) : 0,
+        totalTopics: topicsResult.ok ? parseInt(String(topicsResult.rows[0]?.count || 0)) : 0,
+        totalMistakes: mistakesResult.ok ? parseInt(String(mistakesResult.rows[0]?.count || 0)) : 0,
+        totalCodingProblems: codingResult.ok ? parseInt(String(codingResult.rows[0]?.count || 0)) : 0,
+      });
+      setStreak(calculatedStreak);
+      setRevisionItems(revisionResult);
     } catch (error) {
       console.error("Failed to load progress:", error);
-      setProgress(generateSampleProgress());
+      setProgress([]);
+      setStats({ totalLectures: 0, totalTopics: 0, totalMistakes: 0, totalCodingProblems: 0 });
+      setStreak(0);
     }
+    setIsLoading(false);
   };
 
-  const generateSampleProgress = () => {
-    const data: ProgressData[] = [];
-    for (let i = 29; i >= 0; i--) {
-      const date = new Date();
-      date.setDate(date.getDate() - i);
-      data.push({
-        date: (date.toISOString().split("T")[0] ?? new Date().toISOString().split("T")[0] ?? ""),
-        study_time_minutes: Math.floor(Math.random() * 120) + 30,
-        questions_attempted: Math.floor(Math.random() * 20) + 5,
-        lectures_watched: Math.floor(Math.random() * 3) + 1,
-      });
-    }
-    return data;
-  };
-
-  const totalStudyTime = progress.reduce((acc, p) => acc + p.study_time_minutes, 0);
+  const totalStudyTime = progress.reduce((acc, p) => acc + (p.study_time_minutes || 0), 0);
   const avgDaily = progress.length > 0 ? Math.round(totalStudyTime / progress.length) : 0;
+  const maxStudyTime = Math.max(...progress.map((p) => p.study_time_minutes || 0), 1);
+  const totalQuestions = progress.reduce((acc, p) => acc + (p.questions_attempted || 0), 0);
 
-  const maxStudyTime = Math.max(...progress.map((p) => p.study_time_minutes), 1);
-
-  const statCards = [
-    { icon: Clock, label: "Total Study Time", value: `${Math.floor(totalStudyTime / 60)}h ${totalStudyTime % 60}m`, color: "bg-blue-100 text-blue-600" },
-    { icon: BookOpen, label: "Lectures Completed", value: stats.totalLectures.toString(), color: "bg-purple-100 text-purple-600" },
-    { icon: Target, label: "Topics Mastered", value: stats.totalTopics.toString(), color: "bg-green-100 text-green-600" },
-    { icon: Flame, label: "Current Streak", value: `${streak} days`, color: "bg-orange-100 text-orange-600" },
-  ];
+  if (isLoading) {
+    return (
+      <div className="h-full flex items-center justify-center bg-gray-50">
+        <div className="text-center">
+          <div className="w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center mx-auto mb-4 animate-pulse">
+            <TrendingUp className="w-6 h-6 text-green-600" />
+          </div>
+          <p className="text-gray-500">Loading your progress...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-full flex flex-col">
@@ -87,66 +105,105 @@ export default function ProgressPage() {
             </div>
             <div>
               <h1 className="text-xl font-bold text-gray-900">Progress</h1>
-              <p className="text-sm text-gray-500">Track your learning journey</p>
+              <p className="text-sm text-gray-500">Your learning journey at a glance</p>
             </div>
           </div>
-          <div className="flex items-center gap-2 px-3 py-1.5 bg-orange-50 rounded-full">
-            <Flame className="w-4 h-4 text-orange-500" />
-            <span className="text-sm font-medium text-orange-700">{streak} day streak</span>
-          </div>
+          {streak > 0 && (
+            <div className="flex items-center gap-2 px-3 py-1.5 bg-orange-50 rounded-full">
+              <Flame className="w-4 h-4 text-orange-500" />
+              <span className="text-sm font-medium text-orange-700">{streak} day streak</span>
+            </div>
+          )}
         </div>
       </header>
 
       <div className="flex-1 overflow-y-auto p-6">
         <div className="grid grid-cols-4 gap-4 mb-6">
-          {statCards.map((card) => (
-            <div key={card.label} className="bg-white rounded-xl border p-4">
-              <div className={`w-10 h-10 ${card.color} rounded-lg flex items-center justify-center mb-3`}>
-                <card.icon className="w-5 h-5" />
-              </div>
-              <p className="text-2xl font-bold text-gray-900">{card.value}</p>
-              <p className="text-sm text-gray-500">{card.label}</p>
+          <div className="bg-white rounded-xl border p-4 hover:shadow-md transition-shadow">
+            <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center mb-3">
+              <Clock className="w-5 h-5 text-blue-600" />
             </div>
-          ))}
+            <p className="text-2xl font-bold text-gray-900">
+              {totalStudyTime > 0 ? `${Math.floor(totalStudyTime / 60)}h ${totalStudyTime % 60}m` : "0m"}
+            </p>
+            <p className="text-sm text-gray-500">Total Study Time</p>
+          </div>
+          
+          <div className="bg-white rounded-xl border p-4 hover:shadow-md transition-shadow">
+            <div className="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center mb-3">
+              <Mic className="w-5 h-5 text-purple-600" />
+            </div>
+            <p className="text-2xl font-bold text-gray-900">{stats.totalLectures}</p>
+            <p className="text-sm text-gray-500">Lectures Recorded</p>
+          </div>
+          
+          <div className="bg-white rounded-xl border p-4 hover:shadow-md transition-shadow">
+            <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center mb-3">
+              <Brain className="w-5 h-5 text-green-600" />
+            </div>
+            <p className="text-2xl font-bold text-gray-900">{stats.totalTopics}</p>
+            <p className="text-sm text-gray-500">Topics Tracked</p>
+          </div>
+          
+          <div className="bg-white rounded-xl border p-4 hover:shadow-md transition-shadow">
+            <div className="w-10 h-10 bg-orange-100 rounded-lg flex items-center justify-center mb-3">
+              <Flame className="w-5 h-5 text-orange-600" />
+            </div>
+            <p className="text-2xl font-bold text-gray-900">{streak}</p>
+            <p className="text-sm text-gray-500">Day Streak</p>
+          </div>
         </div>
 
         <div className="bg-white rounded-xl border p-6 mb-6">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="font-semibold text-gray-900">Study Activity (Last 30 Days)</h2>
-            <div className="text-sm text-gray-500">Avg: {avgDaily} min/day</div>
+            <h2 className="font-semibold text-gray-900">Study Activity</h2>
+            <div className="text-sm text-gray-500">
+              {progress.length > 0 ? `Avg: ${avgDaily} min/day` : "No activity recorded yet"}
+            </div>
           </div>
-          <div className="flex items-end gap-1 h-32">
-            {progress.map((day, i) => (
-              <div
-                key={i}
-                className="flex-1 bg-gradient-to-t from-green-500 to-green-400 rounded-t-sm min-h-[4px]"
-                style={{ height: `${Math.max((day.study_time_minutes / maxStudyTime) * 100, 4)}%` }}
-                title={`${day.date}: ${day.study_time_minutes} minutes`}
-              />
-            ))}
-          </div>
-          <div className="flex justify-between mt-2 text-xs text-gray-400">
-            <span>30 days ago</span>
-            <span>Today</span>
-          </div>
+          
+          {progress.length === 0 ? (
+            <div className="text-center py-12 text-gray-500">
+              <Calendar className="w-12 h-12 mx-auto mb-3 text-gray-300" />
+              <p>Start studying to see your activity here</p>
+              <p className="text-sm text-gray-400 mt-1">Record lectures and practice problems to track progress</p>
+            </div>
+          ) : (
+            <>
+              <div className="flex items-end gap-1 h-32">
+                {progress.map((day, i) => (
+                  <div
+                    key={i}
+                    className="flex-1 bg-gradient-to-t from-green-500 to-green-400 rounded-t-sm min-h-[4px] transition-all hover:from-green-600 hover:to-green-500"
+                    style={{ height: `${Math.max(((day.study_time_minutes || 0) / maxStudyTime) * 100, 4)}%` }}
+                    title={`${day.date}: ${day.study_time_minutes || 0} minutes`}
+                  />
+                ))}
+              </div>
+              <div className="flex justify-between mt-2 text-xs text-gray-400">
+                <span>{progress.length} days ago</span>
+                <span>Today</span>
+              </div>
+            </>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-6">
           <div className="bg-white rounded-xl border p-6">
-            <h2 className="font-semibold text-gray-900 mb-4">Weak Areas to Review</h2>
+            <h2 className="font-semibold text-gray-900 mb-4">Topics to Review</h2>
             {revisionItems.length === 0 ? (
               <div className="text-center py-8">
                 <Award className="w-12 h-12 mx-auto mb-3 text-gray-300" />
                 <p className="text-gray-500">No items to review</p>
-                <p className="text-sm text-gray-400">Keep learning to build your review queue</p>
+                <p className="text-sm text-gray-400 mt-1">Your review queue will build as you learn</p>
               </div>
             ) : (
               <div className="space-y-3">
                 {revisionItems.slice(0, 5).map((item) => (
-                  <div key={item.id} className="p-3 bg-gray-50 rounded-xl">
+                  <div key={item.id} className="p-3 bg-gray-50 rounded-xl hover:bg-gray-100 transition-colors">
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-xs text-purple-600 font-medium">{item.item_type}</span>
-                      <span className="text-xs text-gray-500">{item.difficulty_rating}/5</span>
+                      <span className="text-xs text-gray-500">Difficulty: {item.difficulty_rating || 3}/5</span>
                     </div>
                     <p className="text-sm text-gray-900">{item.content}</p>
                   </div>
@@ -156,28 +213,37 @@ export default function ProgressPage() {
           </div>
 
           <div className="bg-white rounded-xl border p-6">
-            <h2 className="font-semibold text-gray-900 mb-4">Today's Goals</h2>
-            <div className="space-y-3">
-              {[
-                { label: "Study time", current: 45, target: 60, unit: "min" },
-                { label: "Lectures", current: 1, target: 2, unit: "" },
-                { label: "Practice problems", current: 8, target: 10, unit: "" },
-              ].map((goal) => (
-                <div key={goal.label} className="p-3 bg-gray-50 rounded-xl">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-medium text-gray-900">{goal.label}</span>
-                    <span className="text-xs text-gray-500">
-                      {goal.current}/{goal.target} {goal.unit}
-                    </span>
+            <h2 className="font-semibold text-gray-900 mb-4">Learning Stats</h2>
+            <div className="space-y-4">
+              <div className="flex items-center justify-between p-3 bg-gray-50 rounded-xl">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center">
+                    <Target className="w-5 h-5 text-blue-600" />
                   </div>
-                  <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-green-500 rounded-full transition-all"
-                      style={{ width: `${Math.min((goal.current / goal.target) * 100, 100)}%` }}
-                    />
-                  </div>
+                  <span className="text-sm font-medium text-gray-700">Questions Attempted</span>
                 </div>
-              ))}
+                <span className="text-lg font-bold text-gray-900">{totalQuestions}</span>
+              </div>
+              
+              <div className="flex items-center justify-between p-3 bg-gray-50 rounded-xl">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-indigo-100 rounded-lg flex items-center justify-center">
+                    <Code className="w-5 h-5 text-indigo-600" />
+                  </div>
+                  <span className="text-sm font-medium text-gray-700">Coding Problems</span>
+                </div>
+                <span className="text-lg font-bold text-gray-900">{stats.totalCodingProblems}</span>
+              </div>
+              
+              <div className="flex items-center justify-between p-3 bg-gray-50 rounded-xl">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-red-100 rounded-lg flex items-center justify-center">
+                    <Award className="w-5 h-5 text-red-600" />
+                  </div>
+                  <span className="text-sm font-medium text-gray-700">Mistakes Logged</span>
+                </div>
+                <span className="text-lg font-bold text-gray-900">{stats.totalMistakes}</span>
+              </div>
             </div>
           </div>
         </div>
