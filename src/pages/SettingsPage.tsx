@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useApp } from "../lib/AppContext";
-import { createSubject, deleteSubject, Settings, User, BookOpen, Bell, Shield, ChevronRight, Plus, Trash2, CheckCircle } from "lucide-react";
+import { createSubject, deleteSubject } from "../lib/db";
+import { Settings, User, BookOpen, Bell, Shield, ChevronRight, Plus, Trash2, CheckCircle } from "lucide-react";
 
 export default function SettingsPage() {
   const { userId, subjects, refreshSubjects } = useApp();
