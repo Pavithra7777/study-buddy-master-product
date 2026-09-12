@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { Mic, Square, FileAudio, Clock, CheckCircle, AlertCircle, Sparkles, Loader2, Play, Pause, Globe, Volume2 } from "lucide-react";
-import { getLectures, createLecture, updateLectureStatus, saveLectureTranscript, saveLectureKnowledge, updateLectureAudio } from "../lib/db";
+import { getLectures, createLecture, updateLectureStatus, saveLectureTranscript, saveLectureKnowledge, updateLectureAudio, recordStudyActivity } from "../lib/db";
 import { createDoableClient } from "@doable/sdk";
 const doable = createDoableClient();
 
@@ -99,7 +99,7 @@ export default function LecturePage() {
           const lecture = await createLecture(autoTitle);
           if (lecture) {
             await updateLectureAudio(lecture.id, url, recordingTime);
-            await processLecture(lecture.id);
+            await processLecture(lecture.id, recordingTime);
           }
           loadData();
         } catch (error) {
@@ -133,7 +133,7 @@ export default function LecturePage() {
     }
   };
 
-  const processLecture = async (lectureId: string) => {
+  const processLecture = async (lectureId: string, durationMinutes: number) => {
     await updateLectureStatus(lectureId, "processing");
     
     setIsGenerating(true);
@@ -156,6 +156,12 @@ Key points covered:
       await saveLectureTranscript(lectureId, demoTranscript);
       await saveLectureKnowledge(lectureId, "summary", demoKnowledge, 5);
       await updateLectureStatus(lectureId, "completed");
+      // Track study activity for Progress page
+      try {
+        await recordStudyActivity(durationMinutes, 0, 1); // minutes, questions, lectures
+      } catch (trackError) {
+        console.warn("Failed to track activity:", trackError);
+      }
     } catch (error) {
       console.warn("Failed to process lecture:", error);
       await updateLectureStatus(lectureId, "failed");

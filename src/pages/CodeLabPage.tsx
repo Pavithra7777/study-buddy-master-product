@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Code, Play, CheckCircle, XCircle, Clock, Lightbulb, Save, RotateCcw, Link2, Loader2, Copy, ChevronDown, Terminal, Plus, Edit3 } from "lucide-react";
-import { getCodingSessions, createCodingSession, updateCodingSolution } from "../lib/db";
+import { getCodingSessions, createCodingSession, updateCodingSolution, recordStudyActivity } from "../lib/db";
 
 interface Problem {
   id?: string;
@@ -137,6 +137,12 @@ export default function CodeLabPage() {
         setManualConstraints("");
         setManualUrl("");
         loadSessions();
+        // Track coding practice for Progress page
+        try {
+          await recordStudyActivity(15, 1, 0); // 15 min estimated, 1 question, 0 lectures
+        } catch (trackError) {
+          console.warn("Failed to track activity:", trackError);
+        }
         setActiveTab("solve");
       }
     } catch (error) {

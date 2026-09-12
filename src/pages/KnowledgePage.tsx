@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { BookOpen, Search, Plus, Sparkles, ChevronRight, Brain, Database } from "lucide-react";
-import { getTopics, createTopic, getSubjects, getMemory } from "../lib/db";
+import { getTopics, createTopic, getSubjects, getMemory, recordStudyActivity } from "../lib/db";
 import { ai } from "@doable/ai";
 
 interface KnowledgeTopic {
@@ -75,6 +75,12 @@ export default function KnowledgePage() {
     if (!newTopicName.trim()) return;
     try {
       await createTopic(newTopicName.trim());
+      // Track topic creation for Progress page
+      try {
+        await recordStudyActivity(5, 0, 0); // 5 min estimated, 0 questions, 0 lectures
+      } catch (trackError) {
+        console.warn("Failed to track activity:", trackError);
+      }
       setNewTopicName("");
       setIsAddingTopic(false);
       loadData();
