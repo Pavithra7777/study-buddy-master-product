@@ -1,6 +1,5 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
-import { createProfile, getSubjects, createSubject } from "./db";
-import type { Subject } from "./types";
+import { createProfile, getSubjects, createSubject, type Subject } from "./db";
 
 interface User {
   id: string;
@@ -34,8 +33,8 @@ export function AppProvider({ children, userId }: { children: ReactNode; userId:
   async function initUser(id: string) {
     try {
       await createProfile(id, "local@studybuddy.app", "Study Buddy User");
-      const subs = await getSubjects();
-      setSubjects(subs as unknown as Subject[]);
+      const subs = await getSubjects(id);
+      setSubjects(subs);
       setUser({ id, email: "local@studybuddy.app" });
     } catch (e) {
       console.warn("Failed to init user", e);
@@ -45,8 +44,8 @@ export function AppProvider({ children, userId }: { children: ReactNode; userId:
   }
 
   async function refreshSubjects() {
-    const subs = await getSubjects();
-    setSubjects(subs as unknown as Subject[]);
+    const subs = await getSubjects(userId);
+    setSubjects(subs);
   }
 
   async function addSubject(name: string, color: string) {

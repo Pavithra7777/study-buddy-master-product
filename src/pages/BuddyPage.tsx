@@ -58,7 +58,7 @@ export default function BuddyPage() {
     setIsTyping(true);
 
     try {
-      const conversationHistory: { role: "system" | "user" | "assistant"; content: string }[] = [
+      const conversationHistory = [
         { role: "system", content: BUDDY_SYSTEM_PROMPT },
         ...messages.map((m) => ({
           role: m.role as "user" | "assistant",

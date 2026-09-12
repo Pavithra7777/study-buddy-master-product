@@ -153,7 +153,7 @@ export default function SettingsPage() {
                     subjects.map(subject => (
                       <div key={subject.id} className="flex items-center justify-between p-3 bg-zinc-50 dark:bg-zinc-800 rounded-xl">
                         <div className="flex items-center gap-3">
-                          <div className="w-3 h-3 rounded-full" style={{ backgroundColor: subject.color || "#6366f1" }} />
+                          <div className="w-3 h-3 rounded-full" style={{ backgroundColor: subject.color }} />
                           <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">{subject.name}</span>
                         </div>
                         <button

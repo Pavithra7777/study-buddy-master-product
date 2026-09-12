@@ -1,5 +1,4 @@
 import { db } from "@doable/data";
-import type { Subject, Lecture, Topic, Note, MemoryItem } from "./types";
 
 // Default user ID for all operations
 const DEFAULT_USER_ID = "default";

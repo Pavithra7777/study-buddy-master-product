@@ -59,11 +59,11 @@ export default function ProgressPage() {
         }
       }
 
-      setProgress((progressResult.ok ? progressResult.rows : []) as unknown as ProgressData[]);
+      setProgress(progressResult.ok ? progressResult.rows : []);
       setTotalStats(statsData);
       setStreak(calculatedStreak);
-      setRevisionItems(revisionResult as any[]);
-      setCodingProblems((codingData as any[]) as CodingProblem[]);
+      setRevisionItems(revisionResult);
+      setCodingProblems(codingData);
     } catch (error) {
       console.warn("Failed to load progress:", error);
       setProgress([]);
@@ -125,6 +125,7 @@ export default function ProgressPage() {
       </header>
 
       <div className="flex-1 overflow-y-auto p-6">
+        {/* Stats Cards */}
         <div className="grid grid-cols-4 gap-4 mb-6">
           <div className="bg-white rounded-xl border p-4 hover:shadow-md transition-shadow">
             <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center mb-3">
@@ -161,6 +162,7 @@ export default function ProgressPage() {
           </div>
         </div>
 
+        {/* Coding Stats */}
         {codingProblems.length > 0 && (
           <div className="bg-white rounded-xl border p-6 mb-6">
             <h2 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
@@ -213,6 +215,7 @@ export default function ProgressPage() {
           </div>
         )}
 
+        {/* Study Activity */}
         <div className="bg-white rounded-xl border p-6 mb-6">
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-semibold text-gray-900">Study Activity</h2>
