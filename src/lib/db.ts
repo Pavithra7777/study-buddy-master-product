@@ -165,6 +165,21 @@ export async function updateCodingSolution(sessionId: string, code: string, comp
   return r.ok ? r.rows[0] : null;
 }
 
+export async function updateCodingSession(
+  sessionId: string,
+  title: string,
+  description: string,
+  difficulty: string,
+  platform: string,
+  url?: string
+) {
+  const r = await db.query(
+    "UPDATE coding_sessions SET problem_title = $1, problem_description = $2, difficulty = $3, platform = $4, problem_url = $5, updated_at = now() WHERE id = $6 RETURNING *",
+    [title, description, difficulty, platform, url || null, sessionId]
+  );
+  return r.ok ? r.rows[0] : null;
+}
+
 // Mistake functions
 export async function getMistakes() {
   const r = await db.query(

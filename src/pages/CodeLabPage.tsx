@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Code, Play, CheckCircle, XCircle, Clock, Lightbulb, Save, AlertCircle, Check, RotateCcw, Link2, Loader2, Copy, ChevronDown, Terminal, Plus, Edit3 } from "lucide-react";
-import { getCodingSessions, createCodingSession, updateCodingSolution, recordStudyActivity } from "../lib/db";
+import { getCodingSessions, createCodingSession, updateCodingSolution, updateCodingSession, recordStudyActivity } from "../lib/db";
 
 interface Problem {
   id?: string;
@@ -74,6 +74,8 @@ export default function CodeLabPage() {
   const [showConsole, setShowConsole] = useState(false);
   const [showExamples, setShowExamples] = useState(true);
   const [showManualForm, setShowManualForm] = useState(false);
+  const [editingSession, setEditingSession] = useState<any>(null);
+  const [showEditForm, setShowEditForm] = useState(false);
   const [showImportMenu, setShowImportMenu] = useState(false);
   
   // Manual form state
@@ -161,8 +163,68 @@ export default function CodeLabPage() {
       setNotification({ type: "error", message: "Failed to create problem. Please try again." });
     }
     setIsSaving(false);
-    // Clear notification after 3 seconds
-    setTimeout(() => setNotification(null), 3000);
+  };
+
+  const handleEditSubmit = async () => {
+    if (!manualTitle.trim() || !editingSession) {
+      setNotification({ type: "error", message: "Please enter a problem title" });
+      return;
+    }
+    
+    setIsSaving(true);
+    setNotification(null);
+    try {
+      const updated = await updateCodingSession(
+        editingSession.id,
+        manualTitle.trim(),
+        manualDescription.trim(),
+        manualDifficulty,
+        manualPlatform,
+        manualUrl || undefined
+      );
+
+      if (updated) {
+        setNotification({ type: "success", message: "Problem updated successfully!" });
+        
+        // Update selected problem if it was the one being edited
+        if (selectedProblem?.id === editingSession.id) {
+          setSelectedProblem({
+            ...selectedProblem,
+            title: manualTitle.trim(),
+            description: manualDescription.trim(),
+            difficulty: manualDifficulty,
+            platform: manualPlatform,
+            problem_url: manualUrl || undefined
+          });
+        }
+        
+        setShowEditForm(false);
+        setEditingSession(null);
+        setManualTitle("");
+        setManualDescription("");
+        setManualUrl("");
+        setManualPlatform("other");
+        setManualDifficulty("medium");
+        loadSessions();
+      } else {
+        setNotification({ type: "error", message: "Failed to update problem. Please try again." });
+      }
+    } catch (error) {
+      console.error("Failed to update problem:", error);
+      setNotification({ type: "error", message: "Failed to update problem. Please try again." });
+    }
+    setIsSaving(false);
+  };
+
+  const openEditForm = (session: any) => {
+    setEditingSession(session);
+    setManualTitle(session.problem_title || "");
+    setManualDescription(session.problem_description || "");
+    setManualUrl(session.problem_url || "");
+    setManualPlatform(session.platform || "other");
+    setManualDifficulty(session.difficulty || "medium");
+    setShowEditForm(true);
+  };
   };
 
   const handleImportFromUrl = async () => {
@@ -417,6 +479,68 @@ export default function CodeLabPage() {
         </div>
       )}
 
+      {showEditForm && editingSession && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+            <div className="p-6 border-b">
+              <h2 className="text-xl font-bold text-gray-900">Edit Problem</h2>
+              <p className="text-sm text-gray-500 mt-1">Update problem details</p>
+            </div>
+            
+            {notification && (
+              <div className={`mx-6 mt-4 p-3 rounded-xl flex items-center gap-2 text-sm ${notification.type === "success" ? "bg-green-50 text-green-700 border border-green-200" : "bg-red-50 text-red-700 border border-red-200"}`}>
+                {notification.type === "success" ? <Check className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
+                {notification.message}
+              </div>
+            )}
+            
+            <div className="flex-1 overflow-y-auto p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Problem Title *</label>
+                  <input type="text" value={manualTitle} onChange={(e) => setManualTitle(e.target.value)} placeholder="e.g., Two Sum" className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Platform</label>
+                  <select value={manualPlatform} onChange={(e) => setManualPlatform(e.target.value)} className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    {platforms.map(p => (<option key={p.id} value={p.id}>{p.name}</option>))}
+                  </select>
+                </div>
+              </div>
+              
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Problem URL (optional)</label>
+                <input type="text" value={manualUrl} onChange={(e) => setManualUrl(e.target.value)} placeholder="https://..." className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+                <textarea value={manualDescription} onChange={(e) => setManualDescription(e.target.value)} placeholder="Problem description..." rows={4} className="w-full px-3 py-2 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none" />
+              </div>
+              
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Difficulty</label>
+                <div className="flex gap-2">
+                  {(["easy", "medium", "hard"] as const).map(d => (
+                    <button key={d} onClick={() => setManualDifficulty(d)} className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${manualDifficulty === d ? (d === "easy" ? "bg-green-100 text-green-700" : d === "medium" ? "bg-yellow-100 text-yellow-700" : "bg-red-100 text-red-700") : "bg-gray-100 text-gray-600"}`}>
+                      {d.charAt(0).toUpperCase() + d.slice(1)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            
+            <div className="p-6 border-t bg-gray-50 flex justify-end gap-3">
+              <button onClick={() => { setShowEditForm(false); setEditingSession(null); setManualTitle(""); setManualDescription(""); setManualUrl(""); setManualPlatform("other"); setManualDifficulty("medium"); }} className="px-4 py-2 text-gray-700 font-medium rounded-xl hover:bg-gray-200 transition-colors text-sm">Cancel</button>
+              <button onClick={handleEditSubmit} disabled={!manualTitle.trim() || isSaving} className="px-4 py-2 bg-indigo-600 text-white font-medium rounded-xl hover:bg-indigo-700 disabled:opacity-50 transition-colors text-sm flex items-center gap-2">
+                {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                {isSaving ? "Saving..." : "Save Changes"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="flex-1 overflow-hidden flex">
         <div className="w-80 border-r bg-white flex flex-col">
           <div className="p-4 border-b">
@@ -437,16 +561,21 @@ export default function CodeLabPage() {
                   </div>
                 ) : (
                   sessions.map((session) => (
-                    <button key={session.id} onClick={() => selectSession(session)} className={`w-full text-left p-3 rounded-xl transition-colors ${selectedProblem?.id === session.id ? "bg-indigo-50 border border-indigo-200" : "bg-gray-50 hover:bg-gray-100"}`}>
-                      <div className="flex items-start justify-between mb-1">
-                        <span className="text-sm font-medium text-gray-900 line-clamp-1">{session.problem_title}</span>
-                        <span className={`text-xs px-2 py-0.5 rounded-full ${session.difficulty === "easy" ? "bg-green-100 text-green-700" : session.difficulty === "medium" ? "bg-yellow-100 text-yellow-700" : "bg-red-100 text-red-700"}`}>{session.difficulty}</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-medium" style={{ color: getPlatformColor(session.platform) }}>{platforms.find(p => p.id === session.platform)?.name || "Other"}</span>
-                        <span className="text-xs text-gray-400">{session.language}</span>
-                      </div>
-                    </button>
+                    <div key={session.id} className={`w-full p-3 rounded-xl transition-colors flex items-start justify-between gap-2 ${selectedProblem?.id === session.id ? "bg-indigo-50 border border-indigo-200" : "bg-gray-50 hover:bg-gray-100 border border-transparent"}`}>
+                      <button onClick={() => selectSession(session)} className="flex-1 text-left">
+                        <div className="flex items-start justify-between mb-1">
+                          <span className="text-sm font-medium text-gray-900 line-clamp-1">{session.problem_title}</span>
+                          <span className={`text-xs px-2 py-0.5 rounded-full flex-shrink-0 ${session.difficulty === "easy" ? "bg-green-100 text-green-700" : session.difficulty === "medium" ? "bg-yellow-100 text-yellow-700" : "bg-red-100 text-red-700"}`}>{session.difficulty}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-medium" style={{ color: getPlatformColor(session.platform) }}>{platforms.find(p => p.id === session.platform)?.name || "Other"}</span>
+                          <span className="text-xs text-gray-400">{session.language}</span>
+                        </div>
+                      </button>
+                      <button onClick={() => openEditForm(session)} className="p-1.5 text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors flex-shrink-0" title="Edit problem">
+                        <Edit3 className="w-4 h-4" />
+                      </button>
+                    </div>
                   ))
                 )}
               </div>
