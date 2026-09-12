@@ -28,6 +28,8 @@ const VOICE_LANGUAGES = [
   { code: "en-US", name: "English (US)", native: "English" },
 ];
 
+const DEFAULT_USER_ID = "default";
+
 export default function LecturePage() {
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
@@ -51,7 +53,7 @@ export default function LecturePage() {
 
   const loadData = async () => {
     try {
-      const lecturesData = await getLectures();
+      const lecturesData = await getLectures(DEFAULT_USER_ID);
       setLectures(lecturesData);
     } catch (error) {
       console.error("Failed to load data:", error);
@@ -61,17 +63,13 @@ export default function LecturePage() {
   const speakLectureContent = async () => {
     if (!selectedLecture) return;
     
-    const currentLang = VOICE_LANGUAGES.find(l => l.code === selectedLanguage);
-    
     try {
-      // Use doable.voice to speak in selected language
       await doable.voice.speak(
         `Now playing: ${selectedLecture.title}. ${transcript || knowledge}`,
         { language: selectedLanguage }
       );
     } catch (error) {
       console.error("Failed to speak:", error);
-      // Fallback: browser speech
       const utterance = new SpeechSynthesisUtterance(transcript || knowledge);
       utterance.lang = selectedLanguage;
       speechSynthesis.speak(utterance);
@@ -101,7 +99,15 @@ export default function LecturePage() {
         setIsProcessing(true);
         try {
           const lecture = await createLecture("", autoTitle);
-          await processLecture(lecture.id);
+          if (lecture) {
+            // Update with audio URL
+            const { db } = await import("@doable/data");
+            await db.query(
+              "UPDATE lectures SET audio_url = $1, duration_seconds = $2 WHERE id = $3",
+              [url, recordingTime, lecture.id]
+            );
+            await processLecture(lecture.id);
+          }
           loadData();
         } catch (error) {
           console.error("Failed to save lecture:", error);
@@ -155,7 +161,7 @@ Key points covered:
 - Topics for further study`;
       
       await saveLectureTranscript(lectureId, demoTranscript);
-      await saveLectureKnowledge(lectureId, demoKnowledge);
+      await saveLectureKnowledge(lectureId, "summary", demoKnowledge, 5);
       await updateLectureStatus(lectureId, "completed");
     } catch (error) {
       console.error("Failed to process lecture:", error);
@@ -370,7 +376,7 @@ Key points covered:
                     <div className="flex items-center justify-between mt-2">
                       <span className="flex items-center gap-1 text-xs text-gray-500">
                         <Clock className="w-3 h-3" />
-                        {formatTime(lecture.duration_seconds)}
+                        {formatTime(lecture.duration_seconds || 0)}
                       </span>
                       {lecture.audio_url && (
                         <button
@@ -406,7 +412,7 @@ Key points covered:
               <div className="mb-6">
                 <h2 className="text-2xl font-bold text-gray-900">{selectedLecture.title}</h2>
                 <div className="flex items-center gap-4 mt-2 text-sm text-gray-500">
-                  <span>{formatTime(selectedLecture.duration_seconds)}</span>
+                  <span>{formatTime(selectedLecture.duration_seconds || 0)}</span>
                   <span>•</span>
                   <span className="flex items-center gap-1">
                     {getStatusIcon(selectedLecture.status)}

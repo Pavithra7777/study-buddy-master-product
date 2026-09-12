@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Send, Sparkles, Mic, MicOff, MessageCircle } from "lucide-react";
+import { Send, Sparkles, Mic, MicOff } from "lucide-react";
 import { ai, stripThinking } from "@doable/ai";
 import { createDoableClient } from "@doable/sdk";
 
@@ -37,6 +37,7 @@ export default function BuddyPage() {
   const [isRecording, setIsRecording] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const doable = createDoableClient();
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -129,30 +130,13 @@ export default function BuddyPage() {
               <Sparkles className="w-10 h-10 text-purple-600" />
             </div>
             <h2 className="text-2xl font-bold text-gray-900 mb-3">Hey there! 👋</h2>
-            <p className="text-gray-600 max-w-md mb-8 leading-relaxed">
+            <p className="text-gray-600 max-w-md mb-4 leading-relaxed">
               I'm Buddy, your friendly study companion. Ask me anything — academic topics, 
               study help, emotional support, or just someone to talk to. I'm here for you!
             </p>
-            <div className="flex flex-wrap justify-center gap-3 max-w-lg">
-              <span className="px-4 py-2 bg-white rounded-full text-sm text-gray-700 shadow-sm border border-gray-100">
-                📚 Explain any topic
-              </span>
-              <span className="px-4 py-2 bg-white rounded-full text-sm text-gray-700 shadow-sm border border-gray-100">
-                💪 Motivate me
-              </span>
-              <span className="px-4 py-2 bg-white rounded-full text-sm text-gray-700 shadow-sm border border-gray-100">
-                🧠 Quiz me
-              </span>
-              <span className="px-4 py-2 bg-white rounded-full text-sm text-gray-700 shadow-sm border border-gray-100">
-                😔 Need to talk
-              </span>
-              <span className="px-4 py-2 bg-white rounded-full text-sm text-gray-700 shadow-sm border border-gray-100">
-                ⚡ Quick answer
-              </span>
-              <span className="px-4 py-2 bg-white rounded-full text-sm text-gray-700 shadow-sm border border-gray-100">
-                🌟 Life advice
-              </span>
-            </div>
+            <p className="text-sm text-gray-400">
+              Just type your question below. No topic is off-limits.
+            </p>
           </div>
         ) : (
           messages.map((message) => (
@@ -215,12 +199,14 @@ export default function BuddyPage() {
             {isRecording ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
           </button>
           <input
+            ref={inputRef}
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && sendMessage()}
             placeholder="Ask me anything... I'm here to help! 💬"
             className="flex-1 px-5 py-3 bg-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 focus:bg-white transition-all"
+            autoFocus={messages.length === 0}
           />
           <button
             onClick={sendMessage}

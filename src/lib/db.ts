@@ -100,15 +100,16 @@ export async function createProfile(id: string, email: string, name: string) {
 // Subject functions
 export async function getSubjects(userId: string) {
   const r = await db.query<Subject>(
-    "SELECT * FROM subjects ORDER BY created_at DESC"
+    "SELECT * FROM subjects WHERE user_id = $1 ORDER BY created_at DESC",
+    [userId]
   );
   return r.ok ? r.rows : [];
 }
 
-export async function createSubject(name: string, color: string) {
+export async function createSubject(userId: string, name: string, color: string) {
   const r = await db.query(
-    "INSERT INTO subjects (name, color) VALUES ($1, $2) RETURNING *",
-    [name, color]
+    "INSERT INTO subjects (user_id, name, color) VALUES ($1, $2, $3) RETURNING *",
+    [userId, name, color]
   );
   return r.ok ? r.rows[0] : null;
 }
@@ -116,7 +117,8 @@ export async function createSubject(name: string, color: string) {
 // Lecture functions
 export async function getLectures(userId: string) {
   const r = await db.query<Lecture>(
-    "SELECT * FROM lectures ORDER BY recorded_at DESC"
+    "SELECT * FROM lectures WHERE user_id = $1 ORDER BY recorded_at DESC",
+    [userId]
   );
   return r.ok ? r.rows : [];
 }
@@ -147,15 +149,16 @@ export async function updateLectureStatus(lectureId: string, status: string, dur
 // Topic functions
 export async function getTopics(userId: string) {
   const r = await db.query<Topic>(
-    "SELECT * FROM topics ORDER BY created_at DESC"
+    "SELECT * FROM topics WHERE user_id = $1 ORDER BY created_at DESC",
+    [userId]
   );
   return r.ok ? r.rows : [];
 }
 
-export async function createTopic(name: string, subjectId?: string) {
+export async function createTopic(userId: string, name: string, subjectId?: string) {
   const r = await db.query(
-    "INSERT INTO topics (name, subject_id) VALUES ($1, $2) RETURNING *",
-    [name, subjectId || null]
+    "INSERT INTO topics (user_id, name, subject_id, understanding_level) VALUES ($1, $2, $3, 'not_started') RETURNING *",
+    [userId, name, subjectId || null]
   );
   return r.ok ? r.rows[0] : null;
 }
@@ -163,7 +166,8 @@ export async function createTopic(name: string, subjectId?: string) {
 // Conversation functions
 export async function getConversations(userId: string) {
   const r = await db.query(
-    "SELECT * FROM conversations ORDER BY last_message_at DESC"
+    "SELECT * FROM conversations WHERE user_id = $1 ORDER BY last_message_at DESC",
+    [userId]
   );
   return r.ok ? r.rows : [];
 }
@@ -235,7 +239,8 @@ export async function updateCodingSolution(sessionId: string, code: string, comp
 // Mistake functions
 export async function getMistakes(userId: string) {
   const r = await db.query<Mistake>(
-    "SELECT * FROM mistakes ORDER BY last_occurred_at DESC"
+    "SELECT * FROM mistakes WHERE user_id = $1 ORDER BY last_occurred_at DESC",
+    [userId]
   );
   return r.ok ? r.rows : [];
 }
@@ -251,7 +256,8 @@ export async function createMistake(description: string, wrong: string, correct:
 // Revision functions
 export async function getRevisionItems(userId: string) {
   const r = await db.query<RevisionItem>(
-    "SELECT * FROM revision_items ORDER BY difficulty_rating DESC, created_at DESC"
+    "SELECT * FROM revision_items WHERE user_id = $1 ORDER BY difficulty_rating DESC, created_at DESC",
+    [userId]
   );
   return r.ok ? r.rows : [];
 }
@@ -267,26 +273,24 @@ export async function createRevisionItem(content: string, type: string, difficul
 // Study Progress functions
 export async function getStudyProgress(userId: string, days: number) {
   const r = await db.query(
-    "SELECT * FROM study_progress ORDER BY date DESC LIMIT $1",
-    [days]
+    "SELECT * FROM study_progress WHERE user_id = $1 ORDER BY date DESC LIMIT $2",
+    [userId, days]
   );
   return r.ok ? r.rows : [];
 }
 
-export async function recordStudyActivity(studyMinutes: number, questions: number, lectures: number) {
+export async function recordStudyActivity(userId: string, studyMinutes: number, questions: number, lectures: number) {
   const today = new Date().toISOString().split("T")[0];
   
-  // Try to update existing row for today
   const updateResult = await db.query(
-    "UPDATE study_progress SET study_time_minutes = study_time_minutes + $1, questions_attempted = questions_attempted + $2, lectures_watched = lectures_watched + $3, updated_at = now() WHERE date = $4 RETURNING *",
-    [studyMinutes, questions, lectures, today]
+    "UPDATE study_progress SET study_time_minutes = study_time_minutes + $1, questions_attempted = questions_attempted + $2, lectures_watched = lectures_watched + $3, updated_at = now() WHERE user_id = $4 AND date = $5 RETURNING *",
+    [studyMinutes, questions, lectures, userId, today]
   );
   
-  // If no row exists, create one
   if (!updateResult.ok || updateResult.rows.length === 0) {
     await db.query(
-      "INSERT INTO study_progress (date, study_time_minutes, questions_attempted, lectures_watched) VALUES ($1, $2, $3, $4)",
-      [today, studyMinutes, questions, lectures]
+      "INSERT INTO study_progress (user_id, date, study_time_minutes, questions_attempted, lectures_watched) VALUES ($1, $2, $3, $4, $5)",
+      [userId, today, studyMinutes, questions, lectures]
     );
   }
 }
@@ -294,10 +298,10 @@ export async function recordStudyActivity(studyMinutes: number, questions: numbe
 // Stats functions
 export async function getTotalStats(userId: string) {
   const [lectures, topics, mistakes, coding] = await Promise.all([
-    db.query("SELECT COUNT(*) as count FROM lectures"),
-    db.query("SELECT COUNT(*) as count FROM topics"),
-    db.query("SELECT COUNT(*) as count FROM mistakes"),
-    db.query("SELECT COUNT(*) as count FROM coding_sessions"),
+    db.query("SELECT COUNT(*) as count FROM lectures WHERE user_id = $1", [userId]),
+    db.query("SELECT COUNT(*) as count FROM topics WHERE user_id = $1", [userId]),
+    db.query("SELECT COUNT(*) as count FROM mistakes WHERE user_id = $1", [userId]),
+    db.query("SELECT COUNT(*) as count FROM coding_sessions WHERE user_id = $1", [userId]),
   ]);
   
   return {
@@ -345,7 +349,8 @@ export async function saveLectureTranscript(lectureId: string, transcript: strin
 // Memory functions
 export async function getMemory(userId: string) {
   const r = await db.query(
-    "SELECT * FROM memory ORDER BY importance DESC, created_at DESC"
+    "SELECT * FROM memory WHERE user_id = $1 ORDER BY importance DESC, created_at DESC",
+    [userId]
   );
   return r.ok ? r.rows : [];
 }
@@ -392,7 +397,8 @@ export async function updateSettings(userId: string, key: string, value: string)
 // Notes functions
 export async function getAllNotes(userId: string) {
   const r = await db.query(
-    "SELECT * FROM lecture_notes ORDER BY updated_at DESC"
+    "SELECT * FROM lecture_notes WHERE user_id = $1 ORDER BY updated_at DESC",
+    [userId]
   );
   return r.ok ? r.rows : [];
 }
