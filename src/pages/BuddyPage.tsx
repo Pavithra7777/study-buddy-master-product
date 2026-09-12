@@ -82,7 +82,7 @@ export default function BuddyPage() {
         });
       }
     } catch (error) {
-      console.error("Failed to send message:", error);
+      console.warn("Failed to send message:", error);
       setMessages((prev) => prev.slice(0, -1));
     }
 
@@ -102,7 +102,7 @@ export default function BuddyPage() {
         setInput((prev) => prev + text);
       }
     } catch (error) {
-      console.error("Voice input failed:", error);
+      console.warn("Voice input failed:", error);
     }
     setIsRecording(false);
   };

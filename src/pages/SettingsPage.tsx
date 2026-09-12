@@ -21,7 +21,7 @@ export default function SettingsPage() {
       setNewSubjectName("");
       refreshSubjects();
     } catch (error) {
-      console.error("Failed to add subject:", error);
+      console.warn("Failed to add subject:", error);
     }
   }
 
@@ -30,7 +30,7 @@ export default function SettingsPage() {
       await deleteSubject(id);
       refreshSubjects();
     } catch (error) {
-      console.error("Failed to remove subject:", error);
+      console.warn("Failed to remove subject:", error);
     }
   }
 

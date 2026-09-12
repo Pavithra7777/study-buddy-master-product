@@ -44,7 +44,7 @@ function Onboarding({ onComplete }: { onComplete: () => void }) {
       await createProfile("user-" + Date.now(), "user@example.com", name || "Student");
       onComplete();
     } catch (error) {
-      console.error("Failed to setup:", error);
+      console.warn("Failed to setup:", error);
       onComplete();
     }
     setIsLoading(false);

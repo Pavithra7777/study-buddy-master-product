@@ -29,7 +29,7 @@ export default function NotesPage() {
       const data = await getAllNotes();
       setNotes(data);
     } catch (error) {
-      console.error("Failed to load notes:", error);
+      console.warn("Failed to load notes:", error);
       setNotes([]);
     }
     setIsLoading(false);

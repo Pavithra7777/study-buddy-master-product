@@ -37,7 +37,7 @@ export function AppProvider({ children, userId }: { children: ReactNode; userId:
       setSubjects(subs);
       setUser({ id, email: "local@studybuddy.app" });
     } catch (e) {
-      console.error("Failed to init user", e);
+      console.warn("Failed to init user", e);
     } finally {
       setLoading(false);
     }

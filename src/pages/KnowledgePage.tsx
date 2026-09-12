@@ -57,7 +57,7 @@ export default function KnowledgePage() {
       setTopics(topicsData);
       setSubjects(subjectsData);
     } catch (error) {
-      console.error("Failed to load knowledge:", error);
+      console.warn("Failed to load knowledge:", error);
     }
   };
 
@@ -67,7 +67,7 @@ export default function KnowledgePage() {
       setMemoryItems(data);
       setShowMemory(true);
     } catch (error) {
-      console.error("Failed to load memory:", error);
+      console.warn("Failed to load memory:", error);
     }
   };
 
@@ -79,7 +79,7 @@ export default function KnowledgePage() {
       setIsAddingTopic(false);
       loadData();
     } catch (error) {
-      console.error("Failed to add topic:", error);
+      console.warn("Failed to add topic:", error);
     }
   };
 
@@ -93,7 +93,7 @@ export default function KnowledgePage() {
       }
       alert(response);
     } catch (error) {
-      console.error("Failed to generate insights:", error);
+      console.warn("Failed to generate insights:", error);
     }
     setIsGenerating(false);
   };

@@ -54,7 +54,7 @@ export default function LecturePage() {
       const lecturesData = await getLectures();
       setLectures(lecturesData);
     } catch (error) {
-      console.error("Failed to load data:", error);
+      console.warn("Failed to load data:", error);
     }
   };
 
@@ -67,7 +67,7 @@ export default function LecturePage() {
         { language: selectedLanguage }
       );
     } catch (error) {
-      console.error("Failed to speak:", error);
+      console.warn("Failed to speak:", error);
       const utterance = new SpeechSynthesisUtterance(transcript || knowledge);
       utterance.lang = selectedLanguage;
       speechSynthesis.speak(utterance);
@@ -103,7 +103,7 @@ export default function LecturePage() {
           }
           loadData();
         } catch (error) {
-          console.error("Failed to save lecture:", error);
+          console.warn("Failed to save lecture:", error);
         }
         setIsProcessing(false);
       };
@@ -116,7 +116,7 @@ export default function LecturePage() {
         setRecordingTime((t) => t + 1);
       }, 1000);
     } catch (error) {
-      console.error("Failed to start recording:", error);
+      console.warn("Failed to start recording:", error);
       alert("Please allow microphone access");
     }
   };
@@ -157,7 +157,7 @@ Key points covered:
       await saveLectureKnowledge(lectureId, "summary", demoKnowledge, 5);
       await updateLectureStatus(lectureId, "completed");
     } catch (error) {
-      console.error("Failed to process lecture:", error);
+      console.warn("Failed to process lecture:", error);
       await updateLectureStatus(lectureId, "failed");
     }
     setIsGenerating(false);
@@ -183,7 +183,7 @@ Key points covered:
       setTranscript(transcriptResult.ok && transcriptResult.rows[0] ? transcriptResult.rows[0].transcript_text : "No transcript available");
       setKnowledge(knowledgeResult.ok && knowledgeResult.rows[0] ? knowledgeResult.rows[0].content : "No notes available");
     } catch (error) {
-      console.error("Failed to load lecture details:", error);
+      console.warn("Failed to load lecture details:", error);
     }
   };
 

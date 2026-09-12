@@ -76,7 +76,7 @@ export default function CodeLabPage() {
       const data = await getCodingSessions();
       setSessions(data);
     } catch (error) {
-      console.error("Failed to load sessions:", error);
+      console.warn("Failed to load sessions:", error);
     }
   };
 
@@ -160,7 +160,6 @@ export default function CodeLabPage() {
       setLeetCodeUrl("");
       
     } catch (error) {
-      console.error("Failed to fetch problem:", error);
       setErrorMessage("Failed to fetch problem. LeetCode may block direct requests. Try manually entering the problem details.");
       
     }
@@ -270,7 +269,7 @@ export default function CodeLabPage() {
       alert("Solution saved!");
       loadSessions();
     } catch (error) {
-      console.error("Failed to save:", error);
+      console.warn("Failed to save:", error);
     }
   };
 

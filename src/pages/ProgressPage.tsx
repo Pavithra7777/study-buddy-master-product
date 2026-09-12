@@ -60,7 +60,7 @@ export default function ProgressPage() {
       setStreak(calculatedStreak);
       setRevisionItems(revisionResult);
     } catch (error) {
-      console.error("Failed to load progress:", error);
+      console.warn("Failed to load progress:", error);
       setProgress([]);
       setStats({ totalLectures: 0, totalTopics: 0, totalMistakes: 0, totalCodingProblems: 0 });
       setStreak(0);
