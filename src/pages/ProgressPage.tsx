@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
-import { TrendingUp, Clock, Brain, Mic, Flame, Calendar, Award, Code, Target } from "lucide-react";
+import { TrendingUp, Clock, Brain, Mic, Flame, Calendar, Award, Code, Target, Terminal, CheckCircle } from "lucide-react";
 import { db } from "@doable/data";
-import { getRevisionItems, getTotalStats } from "../lib/db";
+import { getRevisionItems, getTotalStats, getCodingSessions } from "../lib/db";
 
 interface ProgressData {
   date: string;
@@ -10,16 +10,19 @@ interface ProgressData {
   lectures_watched: number;
 }
 
-interface Stats {
-  totalLectures: number;
-  totalTopics: number;
-  totalMistakes: number;
-  totalCodingProblems: number;
+interface CodingProblem {
+  id: string;
+  problem_title: string;
+  difficulty: string;
+  language: string;
+  solution_code?: string;
+  created_at: string;
 }
 
 export default function ProgressPage() {
   const [progress, setProgress] = useState<ProgressData[]>([]);
-  const [stats, setStats] = useState<Stats>({ totalLectures: 0, totalTopics: 0, totalMistakes: 0, totalCodingProblems: 0 });
+  const [totalStats, setTotalStats] = useState({ totalLectures: 0, totalTopics: 0, totalMistakes: 0, totalCodingProblems: 0 });
+  const [codingProblems, setCodingProblems] = useState<CodingProblem[]>([]);
   const [revisionItems, setRevisionItems] = useState<any[]>([]);
   const [streak, setStreak] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
@@ -31,10 +34,11 @@ export default function ProgressPage() {
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const [progressResult, statsData, revisionResult] = await Promise.all([
+      const [progressResult, statsData, revisionResult, codingData] = await Promise.all([
         db.query("SELECT date, study_time_minutes, questions_attempted, lectures_watched FROM study_progress ORDER BY date DESC LIMIT 30"),
         getTotalStats(),
         getRevisionItems(),
+        getCodingSessions(),
       ]);
 
       let calculatedStreak = 0;
@@ -56,13 +60,14 @@ export default function ProgressPage() {
       }
 
       setProgress(progressResult.ok ? progressResult.rows : []);
-      setStats(statsData);
+      setTotalStats(statsData);
       setStreak(calculatedStreak);
       setRevisionItems(revisionResult);
+      setCodingProblems(codingData);
     } catch (error) {
       console.warn("Failed to load progress:", error);
       setProgress([]);
-      setStats({ totalLectures: 0, totalTopics: 0, totalMistakes: 0, totalCodingProblems: 0 });
+      setTotalStats({ totalLectures: 0, totalTopics: 0, totalMistakes: 0, totalCodingProblems: 0 });
       setStreak(0);
     }
     setIsLoading(false);
@@ -72,6 +77,17 @@ export default function ProgressPage() {
   const avgDaily = progress.length > 0 ? Math.round(totalStudyTime / progress.length) : 0;
   const maxStudyTime = Math.max(...progress.map((p) => p.study_time_minutes || 0), 1);
   const totalQuestions = progress.reduce((acc, p) => acc + (p.questions_attempted || 0), 0);
+
+  const difficultyStats = {
+    easy: codingProblems.filter(p => p.difficulty === "easy").length,
+    medium: codingProblems.filter(p => p.difficulty === "medium").length,
+    hard: codingProblems.filter(p => p.difficulty === "hard").length,
+  };
+
+  const languageStats = codingProblems.reduce((acc: Record<string, number>, p) => {
+    acc[p.language] = (acc[p.language] || 0) + 1;
+    return acc;
+  }, {});
 
   if (isLoading) {
     return (
@@ -109,6 +125,7 @@ export default function ProgressPage() {
       </header>
 
       <div className="flex-1 overflow-y-auto p-6">
+        {/* Stats Cards */}
         <div className="grid grid-cols-4 gap-4 mb-6">
           <div className="bg-white rounded-xl border p-4 hover:shadow-md transition-shadow">
             <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center mb-3">
@@ -124,16 +141,16 @@ export default function ProgressPage() {
             <div className="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center mb-3">
               <Mic className="w-5 h-5 text-purple-600" />
             </div>
-            <p className="text-2xl font-bold text-gray-900">{stats.totalLectures}</p>
+            <p className="text-2xl font-bold text-gray-900">{totalStats.totalLectures}</p>
             <p className="text-sm text-gray-500">Lectures Recorded</p>
           </div>
           
           <div className="bg-white rounded-xl border p-4 hover:shadow-md transition-shadow">
-            <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center mb-3">
-              <Brain className="w-5 h-5 text-green-600" />
+            <div className="w-10 h-10 bg-indigo-100 rounded-lg flex items-center justify-center mb-3">
+              <Code className="w-5 h-5 text-indigo-600" />
             </div>
-            <p className="text-2xl font-bold text-gray-900">{stats.totalTopics}</p>
-            <p className="text-sm text-gray-500">Topics Tracked</p>
+            <p className="text-2xl font-bold text-gray-900">{codingProblems.length}</p>
+            <p className="text-sm text-gray-500">Problems Practiced</p>
           </div>
           
           <div className="bg-white rounded-xl border p-4 hover:shadow-md transition-shadow">
@@ -145,6 +162,60 @@ export default function ProgressPage() {
           </div>
         </div>
 
+        {/* Coding Stats */}
+        {codingProblems.length > 0 && (
+          <div className="bg-white rounded-xl border p-6 mb-6">
+            <h2 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
+              <Terminal className="w-5 h-5 text-indigo-600" />
+              Coding Progress
+            </h2>
+            <div className="grid grid-cols-3 gap-6">
+              <div>
+                <p className="text-sm text-gray-500 mb-2">By Difficulty</p>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-green-600 font-medium">Easy</span>
+                    <span className="text-lg font-bold text-gray-900">{difficultyStats.easy}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-yellow-600 font-medium">Medium</span>
+                    <span className="text-lg font-bold text-gray-900">{difficultyStats.medium}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-red-600 font-medium">Hard</span>
+                    <span className="text-lg font-bold text-gray-900">{difficultyStats.hard}</span>
+                  </div>
+                </div>
+              </div>
+              
+              <div>
+                <p className="text-sm text-gray-500 mb-2">By Language</p>
+                <div className="space-y-2">
+                  {Object.entries(languageStats).slice(0, 4).map(([lang, count]) => (
+                    <div key={lang} className="flex items-center justify-between">
+                      <span className="text-sm text-gray-700 font-medium capitalize">{lang}</span>
+                      <span className="text-lg font-bold text-gray-900">{count}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              
+              <div>
+                <p className="text-sm text-gray-500 mb-2">Recent Problems</p>
+                <div className="space-y-1">
+                  {codingProblems.slice(0, 3).map((p) => (
+                    <div key={p.id} className="flex items-center gap-2 text-sm">
+                      <CheckCircle className="w-3.5 h-3.5 text-green-500" />
+                      <span className="text-gray-700 truncate">{p.problem_title}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Study Activity */}
         <div className="bg-white rounded-xl border p-6 mb-6">
           <div className="flex items-center justify-between mb-4">
             <h2 className="font-semibold text-gray-900">Study Activity</h2>
@@ -219,11 +290,21 @@ export default function ProgressPage() {
               <div className="flex items-center justify-between p-3 bg-gray-50 rounded-xl">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 bg-indigo-100 rounded-lg flex items-center justify-center">
-                    <Code className="w-5 h-5 text-indigo-600" />
+                    <Brain className="w-5 h-5 text-indigo-600" />
                   </div>
                   <span className="text-sm font-medium text-gray-700">Coding Problems</span>
                 </div>
-                <span className="text-lg font-bold text-gray-900">{stats.totalCodingProblems}</span>
+                <span className="text-lg font-bold text-gray-900">{codingProblems.length}</span>
+              </div>
+              
+              <div className="flex items-center justify-between p-3 bg-gray-50 rounded-xl">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center">
+                    <Brain className="w-5 h-5 text-green-600" />
+                  </div>
+                  <span className="text-sm font-medium text-gray-700">Topics Tracked</span>
+                </div>
+                <span className="text-lg font-bold text-gray-900">{totalStats.totalTopics}</span>
               </div>
               
               <div className="flex items-center justify-between p-3 bg-gray-50 rounded-xl">
@@ -233,7 +314,7 @@ export default function ProgressPage() {
                   </div>
                   <span className="text-sm font-medium text-gray-700">Mistakes Logged</span>
                 </div>
-                <span className="text-lg font-bold text-gray-900">{stats.totalMistakes}</span>
+                <span className="text-lg font-bold text-gray-900">{totalStats.totalMistakes}</span>
               </div>
             </div>
           </div>
