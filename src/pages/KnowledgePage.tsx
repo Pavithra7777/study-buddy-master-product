@@ -1,48 +1,26 @@
 import { useState, useEffect } from "react";
-import { BookOpen, Search, Plus, Sparkles, ChevronRight, Brain, Database } from "lucide-react";
-import { getTopics, createTopic, getSubjects, getMemory, recordStudyActivity } from "../lib/db";
-import { ai } from "@doable/ai";
+import { Brain, Plus, Search, Sparkles, BookOpen, Lightbulb, Trash2, Clock } from "lucide-react";
+import { getTopics, createTopic, getMemory, createMemory, getSubjects } from "../lib/db";
+import type { Subject, MemoryItem } from "../lib/types";
 
 interface KnowledgeTopic {
   id: string;
   name: string;
-  subject_id: string;
-  understanding_level: string;
-  notes: string;
+  subject_id: string | null;
+  understanding_level: string | null;
+  last_studied_at: string | null;
   created_at: string;
 }
-
-interface Subject {
-  id: string;
-  name: string;
-  color: string;
-}
-
-interface MemoryItem {
-  content: string;
-  source: string;
-}
-
-const understandingLabels: Record<string, { label: string; color: string }> = {
-  not_started: { label: "Not Started", color: "bg-gray-100 text-gray-600" },
-  introduced: { label: "Introduced", color: "bg-blue-100 text-blue-700" },
-  learning: { label: "Learning", color: "bg-indigo-100 text-indigo-700" },
-  understood: { label: "Understood", color: "bg-green-100 text-green-700" },
-  needs_revision: { label: "Needs Review", color: "bg-yellow-100 text-yellow-700" },
-  weak: { label: "Weak", color: "bg-orange-100 text-orange-700" },
-  mastered: { label: "Mastered", color: "bg-emerald-100 text-emerald-700" },
-};
 
 export default function KnowledgePage() {
   const [topics, setTopics] = useState<KnowledgeTopic[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [memory, setMemory] = useState<MemoryItem[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedSubject, setSelectedSubject] = useState<string>("all");
   const [isAddingTopic, setIsAddingTopic] = useState(false);
   const [newTopicName, setNewTopicName] = useState("");
+  const [selectedSubject, setSelectedSubject] = useState<string>("");
   const [isGenerating, setIsGenerating] = useState(false);
-  const [memoryItems, setMemoryItems] = useState<MemoryItem[]>([]);
-  const [showMemory, setShowMemory] = useState(false);
 
   useEffect(() => {
     loadData();
@@ -50,38 +28,25 @@ export default function KnowledgePage() {
 
   const loadData = async () => {
     try {
-      const [topicsData, subjectsData] = await Promise.all([
+      const [topicsData, subjectsData, memoryData] = await Promise.all([
         getTopics(),
         getSubjects(),
+        getMemory(),
       ]);
-      setTopics(topicsData);
-      setSubjects(subjectsData);
+      setTopics((topicsData as any[]) as KnowledgeTopic[]);
+      setSubjects((subjectsData as any[]) as Subject[]);
+      setMemory((memoryData as any[]) as MemoryItem[]);
     } catch (error) {
-      console.warn("Failed to load knowledge:", error);
-    }
-  };
-
-  const loadMemory = async () => {
-    try {
-      const data = await getMemory();
-      setMemoryItems(data);
-      setShowMemory(true);
-    } catch (error) {
-      console.warn("Failed to load memory:", error);
+      console.warn("Failed to load data:", error);
     }
   };
 
   const handleAddTopic = async () => {
     if (!newTopicName.trim()) return;
     try {
-      await createTopic(newTopicName.trim());
-      // Track topic creation for Progress page
-      try {
-        await recordStudyActivity(5, 0, 0); // 5 min estimated, 0 questions, 0 lectures
-      } catch (trackError) {
-        console.warn("Failed to track activity:", trackError);
-      }
+      await createTopic(newTopicName.trim(), selectedSubject || undefined);
       setNewTopicName("");
+      setSelectedSubject("");
       setIsAddingTopic(false);
       loadData();
     } catch (error) {
@@ -89,35 +54,17 @@ export default function KnowledgePage() {
     }
   };
 
-  const generateInsights = async () => {
-    setIsGenerating(true);
-    try {
-      const prompt = `Based on these study topics, provide 3-5 key insights or connections:\n\n${topics.map((t) => `${t.name} (${t.understanding_level})`).join("\n")}`;
-      let response = "";
-      for await (const token of ai.chat([{ role: "user", content: prompt }])) {
-        response += token;
-      }
-      alert(response);
-    } catch (error) {
-      console.warn("Failed to generate insights:", error);
+  const filteredTopics = topics.filter((topic) =>
+    topic.name.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  const getLevelColor = (level: string | null) => {
+    switch (level) {
+      case "mastered": return "bg-green-100 text-green-700";
+      case "confident": return "bg-blue-100 text-blue-700";
+      case "learning": return "bg-yellow-100 text-yellow-700";
+      default: return "bg-gray-100 text-gray-600";
     }
-    setIsGenerating(false);
-  };
-
-  const filteredTopics = topics.filter((topic) => {
-    const matchesSearch = topic.name.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesSubject = selectedSubject === "all" || topic.subject_id === selectedSubject;
-    return matchesSearch && matchesSubject;
-  });
-
-  const getSubjectColor = (subjectId: string) => {
-    const subject = subjects.find((s) => s.id === subjectId);
-    return subject?.color || "#6366f1";
-  };
-
-  const getSubjectName = (subjectId: string) => {
-    const subject = subjects.find((s) => s.id === subjectId);
-    return subject?.name || "General";
   };
 
   return (
@@ -126,172 +73,124 @@ export default function KnowledgePage() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 bg-purple-100 rounded-xl flex items-center justify-center">
-              <BookOpen className="w-5 h-5 text-purple-600" />
+              <Brain className="w-5 h-5 text-purple-600" />
             </div>
             <div>
-              <h1 className="text-xl font-bold text-gray-900">Knowledge Graph</h1>
-              <p className="text-sm text-gray-500">{topics.length} topics learned</p>
+              <h1 className="text-xl font-bold text-gray-900">Knowledge</h1>
+              <p className="text-sm text-gray-500">Organize your learning</p>
             </div>
           </div>
-          <div className="flex items-center gap-3">
-            <button
-              onClick={loadMemory}
-              className="px-4 py-2 text-sm font-medium text-purple-600 hover:bg-purple-50 rounded-lg flex items-center gap-2"
-            >
-              <Brain className="w-4 h-4" />
-              Memory
-            </button>
-            <button
-              onClick={generateInsights}
-              disabled={isGenerating || topics.length === 0}
-              className="px-4 py-2 text-sm font-medium bg-purple-600 text-white hover:bg-purple-700 rounded-lg flex items-center gap-2 disabled:opacity-50"
-            >
-              <Sparkles className="w-4 h-4" />
-              {isGenerating ? "Analyzing..." : "AI Insights"}
-            </button>
-          </div>
+          <button
+            onClick={() => setIsAddingTopic(true)}
+            className="flex items-center gap-2 px-4 py-2 bg-purple-600 text-white rounded-xl hover:bg-purple-700 transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            Add Topic
+          </button>
         </div>
+      </header>
 
-        <div className="mt-4 flex items-center gap-4">
-          <div className="flex-1 relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+      <div className="flex-1 overflow-y-auto p-6">
+        <div className="mb-6">
+          <div className="relative">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search topics..."
-              className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+              className="w-full pl-12 pr-4 py-3 bg-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500"
             />
           </div>
-          {subjects.length > 0 && (
+        </div>
+
+        {isAddingTopic && (
+          <div className="bg-white border rounded-xl p-4 mb-6 animate-fade-in">
+            <h3 className="font-semibold text-gray-900 mb-3">Add New Topic</h3>
+            <input
+              type="text"
+              value={newTopicName}
+              onChange={(e) => setNewTopicName(e.target.value)}
+              placeholder="Topic name..."
+              className="w-full px-4 py-2 border rounded-lg mb-3 focus:outline-none focus:ring-2 focus:ring-purple-500"
+              autoFocus
+            />
             <select
               value={selectedSubject}
               onChange={(e) => setSelectedSubject(e.target.value)}
-              className="px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500"
+              className="w-full px-4 py-2 border rounded-lg mb-3 focus:outline-none focus:ring-2 focus:ring-purple-500"
             >
-              <option value="all">All Subjects</option>
-              {subjects.map((subject) => (
-                <option key={subject.id} value={subject.id}>
-                  {subject.name}
-                </option>
+              <option value="">No subject</option>
+              {subjects.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </select>
-          )}
-        </div>
-      </header>
-
-      <div className="flex-1 overflow-y-auto p-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {isAddingTopic && (
-            <div className="bg-white rounded-xl border-2 border-dashed border-purple-300 p-4">
-              <input
-                type="text"
-                value={newTopicName}
-                onChange={(e) => setNewTopicName(e.target.value)}
-                placeholder="Topic name..."
-                className="w-full px-3 py-2 border border-gray-200 rounded-lg mb-3 focus:outline-none focus:ring-2 focus:ring-purple-500"
-                autoFocus
-              />
-              <div className="flex gap-2">
-                <button
-                  onClick={handleAddTopic}
-                  disabled={!newTopicName.trim()}
-                  className="flex-1 px-3 py-1.5 bg-purple-600 text-white text-sm font-medium rounded-lg hover:bg-purple-700 disabled:opacity-50"
-                >
-                  Add
-                </button>
-                <button
-                  onClick={() => {
-                    setIsAddingTopic(false);
-                    setNewTopicName("");
-                  }}
-                  className="px-3 py-1.5 text-gray-600 text-sm font-medium hover:bg-gray-100 rounded-lg"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          )}
-
-          {filteredTopics.map((topic) => (
-            <div
-              key={topic.id}
-              className="bg-white rounded-xl border hover:shadow-md transition-all p-4 group"
-            >
-              <div className="flex items-start justify-between mb-3">
-                <div
-                  className="w-3 h-3 rounded-full mt-1"
-                  style={{ backgroundColor: getSubjectColor(topic.subject_id) }}
-                />
-                <span className={`text-xs px-2 py-1 rounded-full ${understandingLabels[topic.understanding_level]?.color || "bg-gray-100 text-gray-600"}`}>
-                  {understandingLabels[topic.understanding_level]?.label || topic.understanding_level}
-                </span>
-              </div>
-              <h3 className="font-semibold text-gray-900 mb-1">{topic.name}</h3>
-              <p className="text-sm text-gray-500 mb-3">{getSubjectName(topic.subject_id)}</p>
-              {topic.notes && (
-                <p className="text-xs text-gray-600 line-clamp-2 bg-gray-50 rounded-lg p-2">
-                  {topic.notes}
-                </p>
-              )}
-              <button className="mt-3 text-purple-600 text-sm font-medium flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                View details <ChevronRight className="w-4 h-4" />
+            <div className="flex gap-2">
+              <button
+                onClick={handleAddTopic}
+                className="flex-1 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700"
+              >
+                Add Topic
+              </button>
+              <button
+                onClick={() => setIsAddingTopic(false)}
+                className="flex-1 py-2 bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200"
+              >
+                Cancel
               </button>
             </div>
-          ))}
+          </div>
+        )}
 
-          {!isAddingTopic && (
-            <button
-              onClick={() => setIsAddingTopic(true)}
-              className="bg-white rounded-xl border-2 border-dashed border-gray-200 hover:border-purple-300 p-4 flex items-center justify-center gap-2 text-gray-500 hover:text-purple-600 transition-colors"
-            >
-              <Plus className="w-5 h-5" />
-              <span className="font-medium">Add Topic</span>
-            </button>
-          )}
-        </div>
+        {filteredTopics.length === 0 && !isAddingTopic ? (
+          <div className="text-center py-12 text-gray-500">
+            <BookOpen className="w-12 h-12 mx-auto mb-3 text-gray-300" />
+            <p>No topics yet</p>
+            <p className="text-sm text-gray-400 mt-1">Start by adding a topic above</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-3 gap-4">
+            {filteredTopics.map((topic) => (
+              <div
+                key={topic.id}
+                className="bg-white border rounded-xl p-4 hover:shadow-md transition-shadow"
+              >
+                <div className="flex items-start justify-between mb-2">
+                  <h3 className="font-medium text-gray-900">{topic.name}</h3>
+                  <span className={`text-xs px-2 py-1 rounded-full ${getLevelColor(topic.understanding_level)}`}>
+                    {topic.understanding_level || "new"}
+                  </span>
+                </div>
+                {topic.last_studied_at && (
+                  <div className="flex items-center gap-1 text-xs text-gray-400 mt-2">
+                    <Clock className="w-3 h-3" />
+                    Last studied: {new Date(topic.last_studied_at).toLocaleDateString()}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
 
-        {filteredTopics.length === 0 && !isAddingTopic && (
-          <div className="text-center py-16">
-            <Database className="w-16 h-16 mx-auto mb-4 text-gray-300" />
-            <h3 className="text-lg font-medium text-gray-900 mb-2">No topics yet</h3>
-            <p className="text-gray-500 mb-4">Start building your knowledge base by adding topics</p>
-            <button
-              onClick={() => setIsAddingTopic(true)}
-              className="px-4 py-2 bg-purple-600 text-white font-medium rounded-lg hover:bg-purple-700"
-            >
-              Add your first topic
-            </button>
+        {memory.length > 0 && (
+          <div className="mt-8">
+            <h2 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
+              <Lightbulb className="w-5 h-5 text-yellow-500" />
+              Saved Insights
+            </h2>
+            <div className="grid grid-cols-2 gap-4">
+              {memory.map((item) => (
+                <div key={item.id} className="bg-gradient-to-br from-yellow-50 to-orange-50 border border-yellow-100 rounded-xl p-4">
+                  <p className="text-sm text-gray-900">{item.content}</p>
+                  {item.source && (
+                    <p className="text-xs text-gray-500 mt-2">Source: {item.source}</p>
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>
-
-      {showMemory && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-2xl w-full max-w-2xl max-h-[80vh] overflow-hidden">
-            <div className="px-6 py-4 border-b flex items-center justify-between">
-              <h2 className="text-lg font-bold">Memory Bank</h2>
-              <button onClick={() => setShowMemory(false)} className="text-gray-400 hover:text-gray-600">
-                ✕
-              </button>
-            </div>
-            <div className="p-6 overflow-y-auto max-h-[60vh]">
-              {memoryItems.length === 0 ? (
-                <p className="text-gray-500 text-center py-8">No memory items found</p>
-              ) : (
-                <div className="space-y-3">
-                  {memoryItems.map((item, i) => (
-                    <div key={i} className="p-3 bg-gray-50 rounded-xl">
-                      <span className="text-xs text-purple-600 font-medium">{item.source}</span>
-                      <p className="text-sm text-gray-700 mt-1">{item.content}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
