@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect } from "react";
 import { Mic, Square, FileAudio, Clock, CheckCircle, AlertCircle, Sparkles, Loader2, Play, Pause, Globe, Volume2 } from "lucide-react";
 import { getLectures, createLecture, updateLectureStatus, saveLectureTranscript, saveLectureKnowledge } from "../lib/db";
-import { doable } from "@doable/sdk";
+import { createDoableClient } from "@doable/sdk";
+const doable = createDoableClient();
 
 interface Lecture {
   id: string;
