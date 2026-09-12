@@ -33,7 +33,7 @@ export function AppProvider({ children, userId }: { children: ReactNode; userId:
   async function initUser(id: string) {
     try {
       await createProfile(id, "local@studybuddy.app", "Study Buddy User");
-      const subs = await getSubjects(id);
+      const subs = await getSubjects(id) as unknown as { id: string; user_id: string; name: string; color: string; created_at: string; }[];
       setSubjects(subs);
       setUser({ id, email: "local@studybuddy.app" });
     } catch (e) {
@@ -44,7 +44,7 @@ export function AppProvider({ children, userId }: { children: ReactNode; userId:
   }
 
   async function refreshSubjects() {
-    const subs = await getSubjects(userId);
+    const subs = await getSubjects(userId) as unknown as { id: string; user_id: string; name: string; color: string; created_at: string; }[];
     setSubjects(subs);
   }
 

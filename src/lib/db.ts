@@ -1,5 +1,14 @@
 import { db } from "@doable/data";
 
+export interface Subject {
+  id: string;
+  user_id: string;
+  name: string;
+  color: string;
+  created_at: string;
+}
+
+
 // Default user ID for all operations
 const DEFAULT_USER_ID = "default";
 

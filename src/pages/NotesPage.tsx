@@ -5,8 +5,8 @@ import { getAllNotes } from "../lib/db";
 interface Note {
   id: string;
   lecture_id: string;
-  title: string;
-  content: string;
+  title: string | null;
+  content: any;
   notion_page_id?: string;
   notion_synced_at?: string;
   created_at: string;
@@ -26,7 +26,7 @@ export default function NotesPage() {
   const loadNotes = async () => {
     setIsLoading(true);
     try {
-      const data = await getAllNotes();
+      const data = await getAllNotes() as unknown as Note[];
       setNotes(data);
     } catch (error) {
       console.warn("Failed to load notes:", error);
@@ -35,10 +35,19 @@ export default function NotesPage() {
     setIsLoading(false);
   };
 
-  const filteredNotes = notes.filter((note) =>
-    note.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    (note.content && note.content.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
+  const getContentAsString = (content: any): string => {
+    if (!content) return "";
+    if (typeof content === "string") return content;
+    if (typeof content === "object") return JSON.stringify(content, null, 2);
+    return String(content);
+  };
+
+  const filteredNotes = notes.filter((note) => {
+    const titleMatch = note.title?.toLowerCase().includes(searchQuery.toLowerCase());
+    const contentStr = getContentAsString(note.content);
+    const contentMatch = contentStr.toLowerCase().includes(searchQuery.toLowerCase());
+    return titleMatch || contentMatch;
+  });
 
   const formatDate = (dateString: string) => {
     const date = new Date(dateString);
@@ -46,15 +55,16 @@ export default function NotesPage() {
   };
 
   const exportNote = (note: Note) => {
+    const content = getContentAsString(note.content);
     // Create markdown content
-    const markdown = `# ${note.title}\n\n${note.content || "No content"}\n\n---\n*Last updated: ${formatDate(note.updated_at)}*`;
+    const markdown = `# ${note.title || 'Untitled Note'}\n\n${content || "No content"}\n\n---\n*Last updated: ${formatDate(note.updated_at)}*`;
     
     // Create blob and download
     const blob = new Blob([markdown], { type: "text/markdown" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${note.title.replace(/[^a-z0-9]/gi, "_").toLowerCase()}.md`;
+    a.download = `${(note.title || "untitled").replace(/[^a-z0-9]/gi, "_").toLowerCase()}.md`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -62,9 +72,10 @@ export default function NotesPage() {
   };
 
   const exportAllNotes = () => {
-    const allMarkdown = notes.map(note => 
-      `# ${note.title}\n\n${note.content || "No content"}\n\n---\n*Last updated: ${formatDate(note.updated_at)}*\n\n---\n`
-    ).join("\n");
+    const allMarkdown = notes.map(note => {
+      const content = getContentAsString(note.content);
+      return `# ${note.title || 'Untitled Note'}\n\n${content || "No content"}\n\n---\n*Last updated: ${formatDate(note.updated_at)}*\n\n---\n`;
+    }).join("\n");
     
     const blob = new Blob([allMarkdown], { type: "text/markdown" });
     const url = URL.createObjectURL(blob);
@@ -77,10 +88,11 @@ export default function NotesPage() {
     URL.revokeObjectURL(url);
   };
 
-  const renderContent = (content: string) => {
-    if (!content) return <p className="text-gray-500">No content available</p>;
+  const renderContent = (content: any) => {
+    const contentStr = getContentAsString(content);
+    if (!contentStr) return <p className="text-gray-500">No content available</p>;
     
-    return content.split("\n").map((line, i) => {
+    return contentStr.split("\n").map((line, i) => {
       if (line.startsWith("## ")) {
         return <h2 key={i} className="text-xl font-bold text-gray-900 mt-6 mb-3">{line.slice(3)}</h2>;
       }
@@ -152,24 +164,27 @@ export default function NotesPage() {
             </div>
           ) : (
             <div className="p-2">
-              {filteredNotes.map((note) => (
-                <button
-                  key={note.id}
-                  onClick={() => setSelectedNote(note)}
-                  className={`w-full p-3 rounded-xl text-left mb-1 transition-colors ${
-                    selectedNote?.id === note.id ? "bg-blue-100" : "hover:bg-white"
-                  }`}
-                >
-                  <h3 className="font-medium text-gray-900 text-sm line-clamp-1">{note.title}</h3>
-                  <p className="text-xs text-gray-500 mt-1 line-clamp-2">
-                    {note.content ? note.content.slice(0, 80) : "No content"}...
-                  </p>
-                  <div className="flex items-center gap-2 mt-2 text-xs text-gray-400">
-                    <Clock className="w-3 h-3" />
-                    {formatDate(note.updated_at)}
-                  </div>
-                </button>
-              ))}
+              {filteredNotes.map((note) => {
+                const contentStr = getContentAsString(note.content);
+                return (
+                  <button
+                    key={note.id}
+                    onClick={() => setSelectedNote(note)}
+                    className={`w-full p-3 rounded-xl text-left mb-1 transition-colors ${
+                      selectedNote?.id === note.id ? "bg-blue-100" : "hover:bg-white"
+                    }`}
+                  >
+                    <h3 className="font-medium text-gray-900 text-sm line-clamp-1">{note.title || "Untitled Note"}</h3>
+                    <p className="text-xs text-gray-500 mt-1 line-clamp-2">
+                      {contentStr ? contentStr.slice(0, 80) : "No content"}...
+                    </p>
+                    <div className="flex items-center gap-2 mt-2 text-xs text-gray-400">
+                      <Clock className="w-3 h-3" />
+                      {formatDate(note.updated_at)}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
@@ -179,7 +194,7 @@ export default function NotesPage() {
             <div className="max-w-3xl mx-auto p-8">
               <div className="flex items-center justify-between mb-6">
                 <div>
-                  <h1 className="text-2xl font-bold text-gray-900">{selectedNote.title}</h1>
+                  <h1 className="text-2xl font-bold text-gray-900">{selectedNote.title || "Untitled Note"}</h1>
                   <p className="text-sm text-gray-500 mt-1">
                     Last updated {formatDate(selectedNote.updated_at)}
                   </p>
@@ -204,7 +219,7 @@ export default function NotesPage() {
 
               <div className="prose max-w-none">
                 <div className="whitespace-pre-wrap text-gray-700 leading-relaxed">
-                  {renderContent(selectedNote.content || "")}
+                  {renderContent(selectedNote.content)}
                 </div>
               </div>
             </div>

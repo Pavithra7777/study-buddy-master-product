@@ -59,12 +59,12 @@ export default function BuddyPage() {
 
     try {
       const conversationHistory = [
-        { role: "system", content: BUDDY_SYSTEM_PROMPT },
+        { role: "system" as const, content: BUDDY_SYSTEM_PROMPT },
         ...messages.map((m) => ({
           role: m.role as "user" | "assistant",
           content: m.content,
         })),
-        { role: "user", content: input.trim() },
+        { role: "user" as const, content: input.trim() },
       ];
 
       let fullResponse = "";

@@ -59,11 +59,11 @@ export default function ProgressPage() {
         }
       }
 
-      setProgress(progressResult.ok ? progressResult.rows : []);
+      setProgress(progressResult.ok ? progressResult.rows as unknown as ProgressData[] : []);
       setTotalStats(statsData);
       setStreak(calculatedStreak);
-      setRevisionItems(revisionResult);
-      setCodingProblems(codingData);
+      setRevisionItems(revisionResult as any[]);
+      setCodingProblems(codingData as unknown as CodingProblem[]);
     } catch (error) {
       console.warn("Failed to load progress:", error);
       setProgress([]);

@@ -51,7 +51,7 @@ export default function LecturePage() {
 
   const loadData = async () => {
     try {
-      const lecturesData = await getLectures();
+      const lecturesData = await getLectures() as unknown as Lecture[];
       setLectures(lecturesData);
     } catch (error) {
       console.warn("Failed to load data:", error);
@@ -64,13 +64,13 @@ export default function LecturePage() {
     try {
       await doable.voice.speak(
         `Now playing: ${selectedLecture.title}. ${transcript || knowledge}`,
-        { language: selectedLanguage }
+        { voice: selectedLanguage }
       );
     } catch (error) {
       console.warn("Failed to speak:", error);
       const utterance = new SpeechSynthesisUtterance(transcript || knowledge);
       utterance.lang = selectedLanguage;
-      speechSynthesis.speak(utterance);
+      window.speechSynthesis.speak(utterance);
     }
   };
 
@@ -96,7 +96,7 @@ export default function LecturePage() {
 
         setIsProcessing(true);
         try {
-          const lecture = await createLecture(autoTitle);
+          const lecture = await createLecture(autoTitle) as { id: string } | null;
           if (lecture) {
             await updateLectureAudio(lecture.id, url, recordingTime);
             await processLecture(lecture.id, recordingTime);
@@ -186,8 +186,8 @@ Key points covered:
         [lecture.id]
       );
       
-      setTranscript(transcriptResult.ok && transcriptResult.rows[0] ? transcriptResult.rows[0].transcript_text : "No transcript available");
-      setKnowledge(knowledgeResult.ok && knowledgeResult.rows[0] ? knowledgeResult.rows[0].content : "No notes available");
+      setTranscript(transcriptResult.ok && transcriptResult.rows[0] ? String(transcriptResult.rows[0].transcript_text) : "No transcript available");
+      setKnowledge(knowledgeResult.ok && knowledgeResult.rows[0] ? String(knowledgeResult.rows[0].content) : "No notes available");
     } catch (error) {
       console.warn("Failed to load lecture details:", error);
     }
