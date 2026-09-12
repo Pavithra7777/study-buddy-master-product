@@ -147,11 +147,12 @@ export async function createCodingSession(
   approach: string,
   difficulty: string,
   url?: string,
+  platform: string = "other",
   userId: string = DEFAULT_USER_ID
 ) {
   const r = await db.query(
-    "INSERT INTO coding_sessions (user_id, problem_title, problem_description, language, user_approach, difficulty, problem_url) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *",
-    [userId, title, description, language, approach, difficulty, url || null]
+    "INSERT INTO coding_sessions (user_id, problem_title, problem_description, language, user_approach, difficulty, problem_url, platform) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *",
+    [userId, title, description, language, approach, difficulty, url || null, platform]
   );
   return r.ok ? r.rows[0] : null;
 }

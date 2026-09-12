@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Code, Play, CheckCircle, XCircle, Clock, Lightbulb, Save, RotateCcw, Link2, Loader2, Copy, ChevronDown, Terminal, Plus, Edit3 } from "lucide-react";
+import { Code, Play, CheckCircle, XCircle, Clock, Lightbulb, Save, AlertCircle, Check, RotateCcw, Link2, Loader2, Copy, ChevronDown, Terminal, Plus, Edit3 } from "lucide-react";
 import { getCodingSessions, createCodingSession, updateCodingSolution, recordStudyActivity } from "../lib/db";
 
 interface Problem {
@@ -85,6 +85,7 @@ export default function CodeLabPage() {
   const [manualPlatform, setManualPlatform] = useState("other");
   const [manualUrl, setManualUrl] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [notification, setNotification] = useState<{type: "success" | "error", message: string} | null>(null);
 
   useEffect(() => {
     loadSessions();
@@ -99,10 +100,16 @@ export default function CodeLabPage() {
     }
   };
 
+
+
   const handleManualSubmit = async () => {
-    if (!manualTitle.trim()) return;
+    if (!manualTitle.trim()) {
+      setNotification({ type: "error", message: "Please enter a problem title" });
+      return;
+    }
     
     setIsSaving(true);
+    setNotification(null);
     try {
       const problem: Problem = {
         title: manualTitle.trim(),
@@ -122,10 +129,12 @@ export default function CodeLabPage() {
         problem.language,
         problem.approach || "",
         problem.difficulty,
-        problem.problem_url
+        problem.problem_url,
+        problem.platform
       );
 
       if (session) {
+        setNotification({ type: "success", message: "Problem created successfully!" });
         setSelectedProblem({ ...problem, id: session.id });
         setCode(starterCode.python);
         setOutput([]);
@@ -139,16 +148,21 @@ export default function CodeLabPage() {
         loadSessions();
         // Track coding practice for Progress page
         try {
-          await recordStudyActivity(15, 1, 0); // 15 min estimated, 1 question, 0 lectures
+          await recordStudyActivity(15, 1, 0);
         } catch (trackError) {
           console.warn("Failed to track activity:", trackError);
         }
         setActiveTab("solve");
+      } else {
+        setNotification({ type: "error", message: "Failed to create problem. Please try again." });
       }
     } catch (error) {
-      console.warn("Failed to create problem:", error);
+      console.error("Failed to create problem:", error);
+      setNotification({ type: "error", message: "Failed to create problem. Please try again." });
     }
     setIsSaving(false);
+    // Clear notification after 3 seconds
+    setTimeout(() => setNotification(null), 3000);
   };
 
   const handleImportFromUrl = async () => {
@@ -331,6 +345,13 @@ export default function CodeLabPage() {
               <h2 className="text-xl font-bold text-gray-900">Add New Problem</h2>
               <p className="text-sm text-gray-500 mt-1">Enter problem details or import from a URL</p>
             </div>
+            
+            {notification && (
+              <div className={`mx-6 mt-4 p-3 rounded-xl flex items-center gap-2 text-sm ${notification.type === "success" ? "bg-green-50 text-green-700 border border-green-200" : "bg-red-50 text-red-700 border border-red-200"}`}>
+                {notification.type === "success" ? <Check className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
+                {notification.message}
+              </div>
+            )}
             
             <div className="flex-1 overflow-y-auto p-6 space-y-4">
               <div className="grid grid-cols-2 gap-4">
