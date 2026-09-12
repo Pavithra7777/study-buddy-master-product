@@ -9,6 +9,7 @@ import NotesPage from "./pages/NotesPage";
 import ProgressPage from "./pages/ProgressPage";
 import SettingsPage from "./pages/SettingsPage";
 import { getProfile, createProfile } from "./lib/db";
+import { AppProvider } from "./lib/AppContext";
 
 interface SidebarItemProps {
   icon: React.ElementType;
@@ -225,5 +226,5 @@ export default function App() {
     return <Onboarding onComplete={() => setIsOnboarded(true)} />;
   }
 
-  return <MainApp currentPage={currentPage} onNavigate={setCurrentPage} />;
+  return <AppProvider userId="default"><MainApp currentPage={currentPage} onNavigate={setCurrentPage} /></AppProvider>;
 }
