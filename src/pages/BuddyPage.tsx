@@ -1,27 +1,36 @@
 import { useState, useEffect, useRef } from "react";
-import { Send, Sparkles, MessageCircle, Trash2, Calendar, BookOpen, Brain, Mic, MicOff } from "lucide-react";
-import { getConversations, createConversation, getMessages, createMessage } from "../lib/db";
+import { Send, Sparkles, Mic, MicOff, MessageCircle } from "lucide-react";
 import { ai, stripThinking } from "@doable/ai";
 import { createDoableClient } from "@doable/sdk";
-
-interface Conversation {
-  id: string;
-  title: string;
-  created_at: string;
-  updated_at: string;
-}
 
 interface MessageType {
   id: string;
   role: "user" | "assistant";
   content: string;
-  diagram_url?: string;
   created_at: string;
 }
 
+const BUDDY_SYSTEM_PROMPT = `You are a friendly, warm, and supportive AI study companion named Buddy. You are here to help students with ANYTHING they need — no topic is off-limits.
+
+Your personality:
+- Warm and friendly, like a helpful friend
+- Patient and understanding, especially during stressful times
+- Honest when you don't know something
+- Encourage curiosity and learning
+- Offer emotional support when students seem overwhelmed
+
+You can help with:
+- Academic topics (any subject, any level)
+- Study strategies and time management
+- Emotional support and encouragement
+- Emergency questions and immediate help
+- Career advice and life questions
+- Casual conversation and brain breaks
+- Anything else a student might need!
+
+Always be supportive, never judgmental. If a student is struggling, offer encouragement. If they have an emergency, remind them to seek professional help while providing what information you can.`;
+
 export default function BuddyPage() {
-  const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [currentConversation, setCurrentConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<MessageType[]>([]);
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
@@ -30,64 +39,11 @@ export default function BuddyPage() {
   const doable = createDoableClient();
 
   useEffect(() => {
-    loadConversations();
-  }, []);
-
-  useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  const loadConversations = async () => {
-    try {
-      const data = await getConversations();
-      setConversations(data);
-    } catch (error) {
-      console.error("Failed to load conversations:", error);
-    }
-  };
-
-  const loadMessages = async (conversationId: string) => {
-    try {
-      const data = await getMessages(conversationId);
-      setMessages(data);
-    } catch (error) {
-      console.error("Failed to load messages:", error);
-    }
-  };
-
-  const startNewConversation = async () => {
-    try {
-      const id = await createConversation("", "New conversation");
-      const newConv: Conversation = {
-        id,
-        title: "New conversation",
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
-      setConversations([newConv, ...conversations]);
-      setCurrentConversation(newConv);
-      setMessages([]);
-    } catch (error) {
-      console.error("Failed to create conversation:", error);
-    }
-  };
-
-  const selectConversation = (conv: Conversation) => {
-    setCurrentConversation(conv);
-    loadMessages(conv.id);
-  };
-
-  const deleteConversation = async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    setConversations(conversations.filter((c) => c.id !== id));
-    if (currentConversation?.id === id) {
-      setCurrentConversation(null);
-      setMessages([]);
-    }
-  };
-
   const sendMessage = async () => {
-    if (!input.trim() || !currentConversation) return;
+    if (!input.trim()) return;
 
     const userMessage: MessageType = {
       id: Date.now().toString(),
@@ -101,18 +57,20 @@ export default function BuddyPage() {
     setIsTyping(true);
 
     try {
-      const conversationHistory = messages.map((m) => ({
-        role: m.role as "user" | "assistant",
-        content: m.content,
-      }));
-      conversationHistory.push({ role: "user", content: input.trim() });
+      const conversationHistory = [
+        { role: "system", content: BUDDY_SYSTEM_PROMPT },
+        ...messages.map((m) => ({
+          role: m.role as "user" | "assistant",
+          content: m.content,
+        })),
+        { role: "user", content: input.trim() },
+      ];
 
       let fullResponse = "";
-      const thinkingParts: string[] = [];
-      
+
       for await (const token of ai.chat(conversationHistory)) {
         fullResponse += token;
-        const { visible, thinking } = stripThinking(fullResponse);
+        const { visible } = stripThinking(fullResponse);
         setMessages((prev) => {
           const lastMsg = prev[prev.length - 1];
           if (lastMsg?.role === "user") {
@@ -122,10 +80,6 @@ export default function BuddyPage() {
           }
         });
       }
-
-      await createMessage(currentConversation.id, "user", userMessage.content);
-      await createMessage(currentConversation.id, "assistant", fullResponse);
-
     } catch (error) {
       console.error("Failed to send message:", error);
       setMessages((prev) => prev.slice(0, -1));
@@ -152,191 +106,133 @@ export default function BuddyPage() {
     setIsRecording(false);
   };
 
-  const quickActions = [
-    { icon: BookOpen, label: "Explain a topic", prompt: "Explain the concept of" },
-    { icon: Brain, label: "Quiz me", prompt: "Quiz me on" },
-    { icon: Calendar, label: "Study plan", prompt: "Create a study plan for" },
-    { icon: Sparkles, label: "Summarize", prompt: "Summarize" },
-  ];
-
-  const insertQuickAction = (prompt: string) => {
-    if (!currentConversation) {
-      startNewConversation().then(() => setInput(prompt + " "));
-    } else {
-      setInput(prompt + " ");
-    }
-  };
-
   return (
-    <div className="h-full flex">
-      <div className="w-72 border-r bg-gray-50 flex flex-col">
-        <div className="p-4 border-b bg-white">
-          <button
-            onClick={startNewConversation}
-            className="w-full px-4 py-2.5 bg-purple-600 text-white font-medium rounded-xl hover:bg-purple-700 flex items-center justify-center gap-2"
-          >
-            <Sparkles className="w-4 h-4" />
-            New Chat
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-2">
-          {conversations.length === 0 ? (
-            <div className="text-center py-8 px-4">
-              <MessageCircle className="w-10 h-10 mx-auto mb-3 text-gray-300" />
-              <p className="text-sm text-gray-500">No conversations yet</p>
-              <p className="text-xs text-gray-400 mt-1">Start chatting with your AI buddy</p>
-            </div>
-          ) : (
-            conversations.map((conv) => (
-              <button
-                key={conv.id}
-                onClick={() => selectConversation(conv)}
-                className={`w-full p-3 rounded-xl text-left mb-1 group flex items-center justify-between ${
-                  currentConversation?.id === conv.id ? "bg-purple-100" : "hover:bg-white"
-                }`}
-              >
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-gray-900 truncate">{conv.title}</p>
-                  <p className="text-xs text-gray-500 truncate">
-                    {new Date(conv.updated_at).toLocaleDateString()}
-                  </p>
-                </div>
-                <button
-                  onClick={(e) => deleteConversation(conv.id, e)}
-                  className="p-1.5 text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity rounded-lg hover:bg-red-50"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </button>
-            ))
-          )}
+    <div className="h-full flex flex-col bg-gradient-to-b from-purple-50 to-white">
+      {/* Header */}
+      <div className="px-6 py-5 border-b bg-white/80 backdrop-blur-sm">
+        <div className="flex items-center gap-3">
+          <div className="w-12 h-12 bg-gradient-to-br from-purple-500 to-indigo-600 rounded-2xl flex items-center justify-center shadow-lg shadow-purple-200">
+            <Sparkles className="w-6 h-6 text-white" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-gray-900">Buddy</h1>
+            <p className="text-sm text-gray-500">Always here to help ✨</p>
+          </div>
         </div>
       </div>
 
-      <div className="flex-1 flex flex-col bg-white">
-        {currentConversation ? (
-          <>
-            <div className="border-b px-6 py-4">
-              <h2 className="font-semibold text-gray-900">{currentConversation.title}</h2>
-              <p className="text-sm text-gray-500">Chat with Study Buddy</p>
+      {/* Chat Area */}
+      <div className="flex-1 overflow-y-auto p-6 space-y-4">
+        {messages.length === 0 ? (
+          <div className="flex flex-col items-center justify-center h-full text-center px-4">
+            <div className="w-20 h-20 bg-gradient-to-br from-purple-100 to-indigo-100 rounded-full flex items-center justify-center mb-6 shadow-lg">
+              <Sparkles className="w-10 h-10 text-purple-600" />
             </div>
-
-            <div className="flex-1 overflow-y-auto p-6 space-y-4">
-              {messages.length === 0 && (
-                <div className="text-center py-12">
-                  <div className="w-16 h-16 bg-purple-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                    <Sparkles className="w-8 h-8 text-purple-600" />
-                  </div>
-                  <h3 className="text-lg font-medium text-gray-900 mb-2">Hello! I'm your Study Buddy</h3>
-                  <p className="text-gray-500 max-w-md mx-auto mb-6">
-                    I can help you learn anything — from explaining complex concepts to creating study plans and quizzing you.
-                  </p>
-                  <div className="flex flex-wrap justify-center gap-2">
-                    {quickActions.map((action) => (
-                      <button
-                        key={action.label}
-                        onClick={() => insertQuickAction(action.prompt)}
-                        className="px-3 py-1.5 bg-gray-100 hover:bg-purple-100 text-gray-700 hover:text-purple-700 rounded-full text-sm flex items-center gap-1.5 transition-colors"
-                      >
-                        <action.icon className="w-4 h-4" />
-                        {action.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {messages.map((message) => (
-                <div
-                  key={message.id}
-                  className={`flex gap-3 ${message.role === "user" ? "justify-end" : "justify-start"}`}
-                >
-                  {message.role === "assistant" && (
-                    <div className="w-8 h-8 bg-purple-100 rounded-full flex items-center justify-center flex-shrink-0">
-                      <Sparkles className="w-4 h-4 text-purple-600" />
-                    </div>
-                  )}
-                  <div
-                    className={`max-w-xl px-4 py-3 rounded-2xl ${
-                      message.role === "user"
-                        ? "bg-purple-600 text-white"
-                        : "bg-gray-100 text-gray-900"
-                    }`}
-                  >
-                    <p className="whitespace-pre-wrap">{message.content}</p>
-                  </div>
-                  {message.role === "user" && (
-                    <div className="w-8 h-8 bg-purple-600 rounded-full flex items-center justify-center flex-shrink-0">
-                      <span className="text-white text-sm font-medium">U</span>
-                    </div>
-                  )}
-                </div>
-              ))}
-
-              {isTyping && (
-                <div className="flex gap-3">
-                  <div className="w-8 h-8 bg-purple-100 rounded-full flex items-center justify-center">
-                    <Sparkles className="w-4 h-4 text-purple-600" />
-                  </div>
-                  <div className="bg-gray-100 px-4 py-3 rounded-2xl">
-                    <div className="flex gap-1">
-                      <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" />
-                      <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce delay-75" />
-                      <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce delay-150" />
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              <div ref={messagesEndRef} />
+            <h2 className="text-2xl font-bold text-gray-900 mb-3">Hey there! 👋</h2>
+            <p className="text-gray-600 max-w-md mb-8 leading-relaxed">
+              I'm Buddy, your friendly study companion. Ask me anything — academic topics, 
+              study help, emotional support, or just someone to talk to. I'm here for you!
+            </p>
+            <div className="flex flex-wrap justify-center gap-3 max-w-lg">
+              <span className="px-4 py-2 bg-white rounded-full text-sm text-gray-700 shadow-sm border border-gray-100">
+                📚 Explain any topic
+              </span>
+              <span className="px-4 py-2 bg-white rounded-full text-sm text-gray-700 shadow-sm border border-gray-100">
+                💪 Motivate me
+              </span>
+              <span className="px-4 py-2 bg-white rounded-full text-sm text-gray-700 shadow-sm border border-gray-100">
+                🧠 Quiz me
+              </span>
+              <span className="px-4 py-2 bg-white rounded-full text-sm text-gray-700 shadow-sm border border-gray-100">
+                😔 Need to talk
+              </span>
+              <span className="px-4 py-2 bg-white rounded-full text-sm text-gray-700 shadow-sm border border-gray-100">
+                ⚡ Quick answer
+              </span>
+              <span className="px-4 py-2 bg-white rounded-full text-sm text-gray-700 shadow-sm border border-gray-100">
+                🌟 Life advice
+              </span>
             </div>
-
-            <div className="border-t p-4">
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={handleVoiceInput}
-                  className={`p-2.5 rounded-xl transition-colors ${
-                    isRecording
-                      ? "bg-red-500 text-white animate-pulse"
-                      : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                  }`}
-                >
-                  {isRecording ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
-                </button>
-                <input
-                  type="text"
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && sendMessage()}
-                  placeholder="Ask anything..."
-                  className="flex-1 px-4 py-2.5 bg-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500"
-                />
-                <button
-                  onClick={sendMessage}
-                  disabled={!input.trim() || isTyping}
-                  className="p-2.5 bg-purple-600 text-white rounded-xl hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                >
-                  <Send className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-          </>
+          </div>
         ) : (
-          <div className="flex-1 flex items-center justify-center">
-            <div className="text-center">
-              <MessageCircle className="w-16 h-16 mx-auto mb-4 text-gray-300" />
-              <h3 className="text-lg font-medium text-gray-900 mb-2">Select a conversation</h3>
-              <p className="text-gray-500">Or start a new chat with your Study Buddy</p>
-              <button
-                onClick={startNewConversation}
-                className="mt-4 px-4 py-2 bg-purple-600 text-white font-medium rounded-xl hover:bg-purple-700"
+          messages.map((message) => (
+            <div
+              key={message.id}
+              className={`flex gap-3 ${message.role === "user" ? "justify-end" : "justify-start"}`}
+            >
+              {message.role === "assistant" && (
+                <div className="w-9 h-9 bg-gradient-to-br from-purple-500 to-indigo-600 rounded-xl flex items-center justify-center flex-shrink-0 shadow-md">
+                  <Sparkles className="w-4 h-4 text-white" />
+                </div>
+              )}
+              <div
+                className={`max-w-xl px-5 py-3.5 rounded-2xl shadow-sm ${
+                  message.role === "user"
+                    ? "bg-gradient-to-br from-purple-600 to-indigo-600 text-white shadow-purple-200"
+                    : "bg-white text-gray-900 border border-gray-100"
+                }`}
               >
-                Start New Chat
-              </button>
+                <p className="whitespace-pre-wrap leading-relaxed">{message.content}</p>
+              </div>
+              {message.role === "user" && (
+                <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center flex-shrink-0 shadow-md">
+                  <span className="text-white text-sm font-semibold">Me</span>
+                </div>
+              )}
+            </div>
+          ))
+        )}
+
+        {isTyping && (
+          <div className="flex gap-3">
+            <div className="w-9 h-9 bg-gradient-to-br from-purple-500 to-indigo-600 rounded-xl flex items-center justify-center shadow-md">
+              <Sparkles className="w-4 h-4 text-white" />
+            </div>
+            <div className="bg-white px-5 py-3.5 rounded-2xl shadow-sm border border-gray-100">
+              <div className="flex gap-1.5">
+                <div className="w-2 h-2 bg-purple-400 rounded-full animate-bounce" />
+                <div className="w-2 h-2 bg-purple-400 rounded-full animate-bounce delay-75" />
+                <div className="w-2 h-2 bg-purple-400 rounded-full animate-bounce delay-150" />
+              </div>
             </div>
           </div>
         )}
+
+        <div ref={messagesEndRef} />
+      </div>
+
+      {/* Input Area */}
+      <div className="border-t bg-white/80 backdrop-blur-sm p-4">
+        <div className="max-w-3xl mx-auto flex items-center gap-3">
+          <button
+            onClick={handleVoiceInput}
+            className={`p-3 rounded-xl transition-all duration-200 ${
+              isRecording
+                ? "bg-red-500 text-white shadow-lg shadow-red-200 animate-pulse"
+                : "bg-gray-100 text-gray-600 hover:bg-purple-100 hover:text-purple-600"
+            }`}
+          >
+            {isRecording ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
+          </button>
+          <input
+            type="text"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && sendMessage()}
+            placeholder="Ask me anything... I'm here to help! 💬"
+            className="flex-1 px-5 py-3 bg-gray-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-purple-500 focus:bg-white transition-all"
+          />
+          <button
+            onClick={sendMessage}
+            disabled={!input.trim() || isTyping}
+            className="p-3 bg-gradient-to-br from-purple-600 to-indigo-600 text-white rounded-xl hover:shadow-lg hover:shadow-purple-200 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200"
+          >
+            <Send className="w-5 h-5" />
+          </button>
+        </div>
+        <p className="text-center text-xs text-gray-400 mt-3">
+          Buddy is here for you — academic help, emotional support, or just a chat
+        </p>
       </div>
     </div>
   );
