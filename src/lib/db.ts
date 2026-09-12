@@ -307,3 +307,37 @@ export async function getTotalStats(userId: string) {
     totalCodingProblems: parseInt(String(coding.rows[0]?.count || 0)),
   };
 }
+
+// Lecture Knowledge functions
+export async function getLectureKnowledge(lectureId: string) {
+  const r = await db.query(
+    "SELECT * FROM lecture_knowledge WHERE lecture_id = $1 ORDER BY importance_score DESC",
+    [lectureId]
+  );
+  return r.ok ? r.rows : [];
+}
+
+export async function saveLectureKnowledge(lectureId: string, category: string, content: string, importance: number) {
+  const r = await db.query(
+    "INSERT INTO lecture_knowledge (lecture_id, category, content, importance_score) VALUES ($1, $2, $3, $4) RETURNING *",
+    [lectureId, category, content, importance]
+  );
+  return r.ok ? r.rows[0] : null;
+}
+
+// Lecture Transcript functions
+export async function getLectureTranscript(lectureId: string) {
+  const r = await db.query(
+    "SELECT * FROM lecture_transcripts WHERE lecture_id = $1 ORDER BY created_at ASC",
+    [lectureId]
+  );
+  return r.ok ? r.rows[0] : null;
+}
+
+export async function saveLectureTranscript(lectureId: string, transcript: string) {
+  const r = await db.query(
+    "INSERT INTO lecture_transcripts (lecture_id, transcript_text) VALUES ($1, $2) RETURNING *",
+    [lectureId, transcript]
+  );
+  return r.ok ? r.rows[0] : null;
+}
